@@ -28,6 +28,7 @@ export class Brick {
         this.pulsePhase = Math.random() * Math.PI * 2;
         this.particles = [];
         this.regenerateTimer = 0;
+        this.canRegenerate = true; // Will be determined by percentage when destroyed
     }
 
     initializeType() {
@@ -247,7 +248,7 @@ export class Brick {
         }
 
         // Update regeneration timer
-        if (this.type === 'regenerating' && this.destroyed) {
+        if (this.type === 'regenerating' && this.destroyed && this.canRegenerate) {
             this.regenerateTimer += deltaTime;
             if (this.regenerateTimer >= this.regenerateTime) {
                 this.regenerate();
