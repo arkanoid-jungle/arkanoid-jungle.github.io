@@ -1,7 +1,7 @@
 {
   "_comment": "Generated level configurations for Jungle Arkanoid game",
   "_version": "2.0.0",
-  "_generated": "2025-10-15T23:09:52.266Z",
+  "_generated": "2025-10-16T17:36:06.727Z",
   "_generator": "level-generator.js",
   "global": {
     "description": "Global defaults and validation rules",
@@ -12,7 +12,8 @@
         "maxPresentsIncrement": 2,
         "presentCountModifier": 0.05,
         "minimumSpawnChance": 0.05,
-        "durationRefreshEnabled": true
+        "durationRefreshEnabled": true,
+        "fallSpeed": 2
       },
       "brickSystem": {
         "durabilityBonusChance": 0.3,
@@ -91,7 +92,7 @@
         },
         "effectDurations": {
           "expandPaddle": 15000,
-          "slowBall": 30000,
+          "slowBall": 15000,
           "shield": 10000,
           "energyBoost": 20000,
           "energyFree": 15000
@@ -150,7 +151,7 @@
         },
         "effectDurations": {
           "expandPaddle": 15000,
-          "slowBall": 30000,
+          "slowBall": 15000,
           "shield": 10000,
           "energyBoost": 20000,
           "energyFree": 15000
@@ -209,7 +210,7 @@
         },
         "effectDurations": {
           "expandPaddle": 15000,
-          "slowBall": 30000,
+          "slowBall": 15000,
           "shield": 10000,
           "energyBoost": 20000,
           "energyFree": 15000
@@ -272,7 +273,7 @@
         },
         "effectDurations": {
           "expandPaddle": 15000,
-          "slowBall": 30000,
+          "slowBall": 15000,
           "shield": 10000,
           "energyBoost": 20000,
           "energyFree": 15000
@@ -343,7 +344,7 @@
         },
         "effectDurations": {
           "expandPaddle": 15000,
-          "slowBall": 30000,
+          "slowBall": 15000,
           "shield": 10000,
           "energyBoost": 20000,
           "energyFree": 15000
@@ -402,7 +403,8 @@
           "row": 3,
           "column": 4
         },
-        "regenerationTime": 10000
+        "regenerationTime": 6667,
+        "regenerationPercentage": 0.4
       },
       "presentSystem": {
         "spawnProbability": 0.25999999999999995,
@@ -419,7 +421,7 @@
         },
         "effectDurations": {
           "expandPaddle": 14800,
-          "slowBall": 29800,
+          "slowBall": 14800,
           "shield": 9800,
           "energyBoost": 19800,
           "energyFree": 14800
@@ -481,7 +483,8 @@
           "row": 3,
           "column": 4
         },
-        "regenerationTime": 9500
+        "regenerationTime": 6500,
+        "regenerationPercentage": 0.41000000000000003
       },
       "presentSystem": {
         "spawnProbability": 0.25999999999999995,
@@ -498,7 +501,7 @@
         },
         "effectDurations": {
           "expandPaddle": 14400,
-          "slowBall": 29400,
+          "slowBall": 14400,
           "shield": 9400,
           "energyBoost": 19400,
           "energyFree": 14400
@@ -561,7 +564,8 @@
           "row": 3,
           "column": 4
         },
-        "regenerationTime": 9000
+        "regenerationTime": 6333,
+        "regenerationPercentage": 0.42000000000000004
       },
       "presentSystem": {
         "spawnProbability": 0.25999999999999995,
@@ -578,7 +582,7 @@
         },
         "effectDurations": {
           "expandPaddle": 13800,
-          "slowBall": 28800,
+          "slowBall": 13800,
           "shield": 8800,
           "energyBoost": 18800,
           "energyFree": 13800
@@ -642,7 +646,8 @@
           "row": 3,
           "column": 4
         },
-        "regenerationTime": 8500
+        "regenerationTime": 6166,
+        "regenerationPercentage": 0.43000000000000005
       },
       "presentSystem": {
         "spawnProbability": 0.23999999999999996,
@@ -659,7 +664,7 @@
         },
         "effectDurations": {
           "expandPaddle": 13000,
-          "slowBall": 28000,
+          "slowBall": 13000,
           "shield": 8000,
           "energyBoost": 18000,
           "energyFree": 13000
@@ -724,7 +729,8 @@
           "row": 4,
           "column": 5
         },
-        "regenerationTime": 8000
+        "regenerationTime": 5999,
+        "regenerationPercentage": 0.44
       },
       "presentSystem": {
         "spawnProbability": 0.23999999999999996,
@@ -741,7 +747,7 @@
         },
         "effectDurations": {
           "expandPaddle": 12000,
-          "slowBall": 27000,
+          "slowBall": 12000,
           "shield": 7000,
           "energyBoost": 17000,
           "energyFree": 12000
@@ -807,7 +813,8 @@
           "row": 4,
           "column": 5
         },
-        "regenerationTime": 7500
+        "regenerationTime": 5832,
+        "regenerationPercentage": 0.45
       },
       "presentSystem": {
         "spawnProbability": 0.23999999999999996,
@@ -824,7 +831,7 @@
         },
         "effectDurations": {
           "expandPaddle": 10800,
-          "slowBall": 25800,
+          "slowBall": 10800,
           "shield": 5800,
           "energyBoost": 15800,
           "energyFree": 10800
@@ -890,7 +897,8 @@
           "row": 5,
           "column": 6
         },
-        "regenerationTime": 7000
+        "regenerationTime": 5665,
+        "regenerationPercentage": 0.46
       },
       "presentSystem": {
         "spawnProbability": 0.21999999999999997,
@@ -907,7 +915,7 @@
         },
         "effectDurations": {
           "expandPaddle": 9400,
-          "slowBall": 24400,
+          "slowBall": 9400,
           "shield": 5000,
           "energyBoost": 14400,
           "energyFree": 9400
@@ -973,7 +981,8 @@
           "row": 5,
           "column": 6
         },
-        "regenerationTime": 6500
+        "regenerationTime": 5498,
+        "regenerationPercentage": 0.47000000000000003
       },
       "presentSystem": {
         "spawnProbability": 0.21999999999999997,
@@ -990,7 +999,7 @@
         },
         "effectDurations": {
           "expandPaddle": 7800,
-          "slowBall": 22800,
+          "slowBall": 7800,
           "shield": 5000,
           "energyBoost": 12800,
           "energyFree": 7800
@@ -1056,7 +1065,8 @@
           "row": 5,
           "column": 6
         },
-        "regenerationTime": 6000
+        "regenerationTime": 5331,
+        "regenerationPercentage": 0.48000000000000004
       },
       "presentSystem": {
         "spawnProbability": 0.21999999999999997,
@@ -1073,7 +1083,7 @@
         },
         "effectDurations": {
           "expandPaddle": 6000,
-          "slowBall": 21000,
+          "slowBall": 6000,
           "shield": 5000,
           "energyBoost": 11000,
           "energyFree": 6000
@@ -1139,7 +1149,8 @@
           "row": 5,
           "column": 6
         },
-        "regenerationTime": 5500
+        "regenerationTime": 5164,
+        "regenerationPercentage": 0.49
       },
       "presentSystem": {
         "spawnProbability": 0.19999999999999998,
@@ -1156,7 +1167,7 @@
         },
         "effectDurations": {
           "expandPaddle": 5000,
-          "slowBall": 19000,
+          "slowBall": 5000,
           "shield": 5000,
           "energyBoost": 9000,
           "energyFree": 5000
@@ -1222,7 +1233,8 @@
           "row": 6,
           "column": 6
         },
-        "regenerationTime": 5000
+        "regenerationTime": 4997,
+        "regenerationPercentage": 0.5
       },
       "presentSystem": {
         "spawnProbability": 0.19999999999999998,
@@ -1239,7 +1251,7 @@
         },
         "effectDurations": {
           "expandPaddle": 5000,
-          "slowBall": 16800,
+          "slowBall": 5000,
           "shield": 5000,
           "energyBoost": 6800,
           "energyFree": 5000
@@ -1305,7 +1317,8 @@
           "row": 6,
           "column": 6
         },
-        "regenerationTime": 4500
+        "regenerationTime": 4830,
+        "regenerationPercentage": 0.51
       },
       "presentSystem": {
         "spawnProbability": 0.19999999999999998,
@@ -1322,7 +1335,7 @@
         },
         "effectDurations": {
           "expandPaddle": 5000,
-          "slowBall": 14400,
+          "slowBall": 5000,
           "shield": 5000,
           "energyBoost": 5000,
           "energyFree": 5000
@@ -1388,7 +1401,8 @@
           "row": 6,
           "column": 7
         },
-        "regenerationTime": 4000
+        "regenerationTime": 4663,
+        "regenerationPercentage": 0.52
       },
       "presentSystem": {
         "spawnProbability": 0.18,
@@ -1405,7 +1419,7 @@
         },
         "effectDurations": {
           "expandPaddle": 5000,
-          "slowBall": 11800,
+          "slowBall": 5000,
           "shield": 5000,
           "energyBoost": 5000,
           "energyFree": 5000
@@ -1471,7 +1485,8 @@
           "row": 6,
           "column": 7
         },
-        "regenerationTime": 3500
+        "regenerationTime": 4496,
+        "regenerationPercentage": 0.53
       },
       "presentSystem": {
         "spawnProbability": 0.18,
@@ -1488,7 +1503,7 @@
         },
         "effectDurations": {
           "expandPaddle": 5000,
-          "slowBall": 9000,
+          "slowBall": 5000,
           "shield": 5000,
           "energyBoost": 5000,
           "energyFree": 5000
@@ -1554,7 +1569,8 @@
           "row": 7,
           "column": 7
         },
-        "regenerationTime": 3000
+        "regenerationTime": 4329,
+        "regenerationPercentage": 0.54
       },
       "presentSystem": {
         "spawnProbability": 0.18,
@@ -1571,7 +1587,7 @@
         },
         "effectDurations": {
           "expandPaddle": 5000,
-          "slowBall": 6000,
+          "slowBall": 5000,
           "shield": 5000,
           "energyBoost": 5000,
           "energyFree": 5000
@@ -1637,7 +1653,8 @@
           "row": 7,
           "column": 7
         },
-        "regenerationTime": 3000
+        "regenerationTime": 4162,
+        "regenerationPercentage": 0.55
       },
       "presentSystem": {
         "spawnProbability": 0.16,
@@ -1720,7 +1737,8 @@
           "row": 7,
           "column": 7
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3995,
+        "regenerationPercentage": 0.56
       },
       "presentSystem": {
         "spawnProbability": 0.16,
@@ -1803,7 +1821,8 @@
           "row": 7,
           "column": 7
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3828,
+        "regenerationPercentage": 0.5700000000000001
       },
       "presentSystem": {
         "spawnProbability": 0.16,
@@ -1886,7 +1905,8 @@
           "row": 8,
           "column": 8
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3661,
+        "regenerationPercentage": 0.5800000000000001
       },
       "presentSystem": {
         "spawnProbability": 0.14,
@@ -1969,7 +1989,8 @@
           "row": 8,
           "column": 8
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3494,
+        "regenerationPercentage": 0.5900000000000001
       },
       "presentSystem": {
         "spawnProbability": 0.14,
@@ -2052,7 +2073,8 @@
           "row": 8,
           "column": 8
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.14,
@@ -2135,7 +2157,8 @@
           "row": 8,
           "column": 8
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.12000000000000001,
@@ -2218,7 +2241,8 @@
           "row": 9,
           "column": 8
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.12000000000000001,
@@ -2301,7 +2325,8 @@
           "row": 9,
           "column": 8
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.12000000000000001,
@@ -2384,7 +2409,8 @@
           "row": 9,
           "column": 9
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.1,
@@ -2467,7 +2493,8 @@
           "row": 9,
           "column": 9
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.1,
@@ -2550,7 +2577,8 @@
           "row": 10,
           "column": 9
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.1,
@@ -2633,7 +2661,8 @@
           "row": 10,
           "column": 9
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.08,
@@ -2716,7 +2745,8 @@
           "row": 10,
           "column": 9
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.08,
@@ -2799,7 +2829,8 @@
           "row": 10,
           "column": 9
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.08,
@@ -2882,7 +2913,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.06,
@@ -2965,7 +2997,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.06,
@@ -3048,7 +3081,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.06,
@@ -3131,7 +3165,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3214,7 +3249,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3297,7 +3333,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3380,7 +3417,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3463,7 +3501,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3546,7 +3585,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3629,7 +3669,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3712,7 +3753,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3795,7 +3837,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3878,7 +3921,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3961,7 +4005,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -4044,7 +4089,8 @@
           "row": 10,
           "column": 10
         },
-        "regenerationTime": 3000
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6
       },
       "presentSystem": {
         "spawnProbability": 0.05,

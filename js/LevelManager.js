@@ -425,6 +425,12 @@ export class LevelManager {
         this.bricksDestroyed++;
         this.stats.totalBricksDestroyed++;
 
+        // For regenerating bricks, determine if this one can regenerate based on percentage
+        if (brick.type === 'regenerating') {
+            const regenPercentage = this.levelConfig?.brickSystem?.regenerationPercentage || 0.5;
+            brick.canRegenerate = Math.random() < regenPercentage;
+        }
+
         // Chance to spawn present when brick is destroyed
         if (this.game.presentSystem) {
             this.game.presentSystem.spawnPresent(

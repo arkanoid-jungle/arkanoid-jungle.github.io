@@ -28,6 +28,8 @@ export class Game {
         this.backImg.src = 'images/back.jpg';
         this.frontImg = new Image();
         this.frontImg.src = 'images/front.jpg';
+        this.gameOverImg = new Image();
+        this.gameOverImg.src = 'images/game_over_monkeys.jpeg';
 
         this.gameState = 'start';
         this.keys = {};
@@ -773,7 +775,14 @@ export class Game {
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
         // Draw background
-        const img = (this.gameState === 'start' || this.gameState === 'gameOver') ? this.frontImg : this.backImg;
+        let img;
+        if (this.gameState === 'gameOver') {
+            img = this.gameOverImg;
+        } else if (this.gameState === 'start') {
+            img = this.frontImg;
+        } else {
+            img = this.backImg;
+        }
         if (img.complete) {
             this.ctx.drawImage(img, 0, 0, this.canvas.width, this.canvas.height);
 
@@ -1070,22 +1079,14 @@ export class Game {
     }
 
     showGameOverScreen() {
-        const titleFontSize = this.canvas.width * 0.04; // 36px at 900px = 4%
-        const titleY = this.canvas.height * 0.444; // 50px from center at 900px = 5.6%
-
-        this.ctx.font = `${titleFontSize}px Arial`;
-        this.ctx.fillStyle = '#FF4500';
-        this.ctx.strokeStyle = '#000';
-        this.ctx.lineWidth = 2;
-        this.ctx.textAlign = 'center';
-        this.ctx.strokeText('Game Over', this.canvas.width / 2, titleY);
-        this.ctx.fillText('Game Over', this.canvas.width / 2, titleY);
-
         const scoreFontSize = this.canvas.width * 0.027; // 24px at 900px = 2.7%
         this.ctx.font = `${scoreFontSize}px Arial`;
         this.ctx.fillStyle = '#FFD700';
-        this.ctx.strokeText(`Final Score: ${this.score.score}`, this.canvas.width / 2, this.canvas.height / 2);
-        this.ctx.fillText(`Final Score: ${this.score.score}`, this.canvas.width / 2, this.canvas.height / 2);
+        this.ctx.strokeStyle = '#000';
+        this.ctx.lineWidth = 2;
+        this.ctx.textAlign = 'center';
+        this.ctx.strokeText(`Final Score: ${this.score.score}`, this.canvas.width / 2, this.canvas.height * 0.222);
+        this.ctx.fillText(`Final Score: ${this.score.score}`, this.canvas.width / 2, this.canvas.height * 0.222);
 
         const restartFontSize = this.canvas.width * 0.02; // 18px at 900px = 2%
         this.ctx.font = `${restartFontSize}px Arial`;
