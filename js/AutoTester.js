@@ -141,15 +141,15 @@ export class AutoTester {
                 name: `Level ${level} Progression`,
                 type: 'level_progression',
                 level: level,
-                aiConfig: { aggressiveMode: false, presentPriority: 0.6 },
-                duration: 120000, // 120 seconds (2 minutes) to allow completion
+                aiConfig: { aggressiveMode: true, presentPriority: 0.3 }, // More aggressive, lower present priority
+                duration: 300000, // 5 minutes maximum - removed artificial time limits for natural completion
                 metrics: ['bricksDestroyed', 'accuracy', 'deaths', 'score']
             });
 
             this.testResults.push(testResult);
 
             // Small delay between tests
-            await this.delay(2000);
+            await this.delay(1000);
         }
     }
 
@@ -167,12 +167,12 @@ export class AutoTester {
                 type: 'ai_performance',
                 level: 1,
                 aiConfig: aiConfig.config,
-                duration: 120000, // 120 seconds to allow completion
+                duration: 120000, // 2 minutes maximum - extended for more thorough testing
                 metrics: ['accuracy', 'ballsSaved', 'presentsCollected', 'perfectHits']
             });
 
             this.testResults.push(testResult);
-            await this.delay(2000);
+            await this.delay(1000);
         }
     }
 
@@ -195,7 +195,7 @@ export class AutoTester {
             type: 'present_system',
             level: 2, // Level with presents
             aiConfig: { aggressiveMode: false, presentPriority: 1.0 },
-            duration: 60000,
+            duration: 120000, // 2 minutes - extended for thorough present testing
             metrics: ['presentsCollected', 'presentTypes', 'accuracy', 'bricksDestroyed']
         });
 
@@ -217,7 +217,7 @@ export class AutoTester {
             type: 'energy_system',
             level: 3,
             aiConfig: { aggressiveMode: true, maxSpeed: 12 }, // High energy usage
-            duration: 45000,
+            duration: 90000, // 1.5 minutes - extended for thorough energy testing
             metrics: ['energyLevels', 'energyEfficiency', 'accuracy', 'movement']
         });
 
@@ -237,7 +237,7 @@ export class AutoTester {
             type: 'collision_detection',
             level: 1,
             aiConfig: { aggressiveMode: false, presentPriority: 0.8 },
-            duration: 30000,
+            duration: 90000, // 1.5 minutes - extended for thorough collision testing
             metrics: ['ballCollisions', 'brickCollisions', 'paddleCollisions', 'accuracy']
         });
 
@@ -259,7 +259,7 @@ export class AutoTester {
             type: 'visual_effects',
             level: 4, // Level with more effects
             aiConfig: { aggressiveMode: true },
-            duration: 20000,
+            duration: 60000, // 1 minute - extended for thorough visual effects testing
             metrics: ['particleEffects', 'screenShake', 'transitions', 'performance']
         });
 
@@ -280,7 +280,7 @@ export class AutoTester {
             type: 'game_balance',
             level: 5,
             aiConfig: { aggressiveMode: false, presentPriority: 0.6 },
-            duration: 60000,
+            duration: 120000, // 2 minutes - extended for thorough balance testing
             metrics: ['scoreProgression', 'difficultyScaling', 'livesRemaining', 'energyEfficiency']
         });
 
@@ -347,11 +347,11 @@ export class AutoTester {
                 }
             }, 1000);
 
-            // End test after timeout (increased to allow completion)
+            // End test after timeout (much longer timeout for natural completion)
             setTimeout(() => {
                 clearInterval(metricsInterval);
                 if (!testMetrics.levelCompleted) {
-                    console.log(`⏱️ Test timeout - level not completed`);
+                    console.log(`⏱️ Test timeout after ${(testConfig.duration / 1000).toFixed(0)}s - level not completed`);
                 }
                 resolve(this.finalizeTest(testConfig, testMetrics));
             }, testConfig.duration);

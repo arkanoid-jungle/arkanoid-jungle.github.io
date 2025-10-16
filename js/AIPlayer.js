@@ -13,10 +13,11 @@ export class AIPlayer {
         this.config = {
             predictionDistance: 300, // pixels ahead to predict
             safetyMargin: 5, // pixels from paddle edge
-            presentPriority: 0.6, // priority for collecting presents (0-1)
+            presentPriority: 2.5, // priority for collecting presents - INCREASED for aggressive present collection
             aggressiveMode: true, // target specific bricks vs defensive play (changed to true)
-            maxSpeed: 8, // maximum paddle movement speed
-            accuracyThreshold: 0.95 // prediction accuracy threshold
+            maxSpeed: 10, // maximum paddle movement speed - INCREASED for better present catching
+            accuracyThreshold: 0.95, // prediction accuracy threshold
+            ballPresentPriorityRatio: 0.5 // Presents are now MUCH MORE important than balls! (reduced from 0.8 to 0.5)
         };
 
         // State tracking
@@ -56,12 +57,34 @@ export class AIPlayer {
     update() {
         if (!this.enabled || this.game.gameState !== 'playing') return;
 
+        // Auto-launch ball if not launched
+        if (!this.game.ballLaunched && this.game.balls.length > 0) {
+            this.game.ballLaunched = true;
+            const ballSpeed = this.game.config?.ball?.baseSpeed || 2.5;
+            
+            this.game.balls.forEach((ball, index) => {
+                if (index === 0) {
+                    ball.dy = -ballSpeed;
+                } else {
+                    const angle = (index % 2 === 0 ? 1 : -1) * Math.PI / 4;
+                    ball.dx = Math.sin(angle) * ballSpeed;
+                    ball.dy = -Math.cos(angle) * ballSpeed;
+                }
+            });
+        }
+
         this.stats.totalDecisions++;
         const currentTime = performance.now();
 
         // Get all balls and determine strategy with defensive checks
         const balls = this.game.balls || [];
-        const presents = this.game.presentSystem?.presents || [];
+        const presents = this.game.presentSystem?.activePresents || [];
+
+        // Debug: Log presents detection (temporary)
+        if (presents.length > 0 && (!this.lastPresentLog || Date.now() - this.lastPresentLog > 2000)) {
+            console.log(`🎁 AI detected ${presents.length} presents:`, presents.map(p => p.type));
+            this.lastPresentLog = Date.now();
+        }
 
         if (balls.length === 0) return;
 
@@ -94,6 +117,11 @@ export class AIPlayer {
         // Store target for debug visualization
         this.targetPosition = optimalPosition;
 
+        // Debug present targeting decisions
+        if (this.debugMode && presents.length > 0) {
+            this.debugPresentDecision(balls, presents, optimalPosition);
+        }
+
         // Move paddle towards optimal position
         this.movePaddle(optimalPosition);
 
@@ -119,6 +147,96 @@ export class AIPlayer {
         });
 
         return closestDistance;
+    }
+
+    /**
+     * Check if there are any dangerously close balls that should take priority over presents
+     */
+    hasDangerousBalls(balls) {
+        if (!balls || balls.length === 0) return false;
+
+        const DANGEROUS_DISTANCE = 25; // pixels from paddle - EVEN MORE aggressive for present catching
+        const DANGEROUS_SPEED = 7.0; // minimum downward speed to be considered dangerous - only extremely fast balls
+
+        return balls.some(ball => {
+            if (!ball || ball.dy <= 0) return false; // Only consider balls moving downward
+
+            const distanceToPaddle = this.paddle.y - ball.y;
+            const speed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
+
+            return distanceToPaddle < DANGEROUS_DISTANCE && speed > DANGEROUS_SPEED;
+        });
+    }
+
+    /**
+     * Check if it's safe to go for a present based on ball positions and trajectories
+     */
+    isSafeToCollectPresent(present, balls) {
+        if (!present || !balls || balls.length === 0) return true; // Always safe if no balls
+
+        // Check if any balls are dangerously close (using much less strict criteria)
+        if (this.hasDangerousBalls(balls)) {
+            // Even with dangerous balls, still consider going for presents if they're valuable
+            const priority = this.getPresentPriority(present.type);
+            if (priority < 0.4) return false; // Very low threshold - almost all presents considered valuable
+        }
+
+        // Check if we have enough time to reach the present
+        const paddleCenterX = this.paddle.x + this.paddle.width / 2;
+        const distanceToPresent = Math.abs(paddleCenterX - present.x);
+        const timeToReachPresent = distanceToPresent / this.config.maxSpeed;
+
+        // Calculate time until present reaches paddle level - fix velocity unit conversion
+        const timeUntilPresentReachesPaddle = (this.paddle.y - present.y) / (present.velocity * 60); // Convert pixels/frame to pixels/second
+
+        // Extremely lenient safety check - be VERY aggressive with present collection
+        return timeToReachPresent < timeUntilPresentReachesPaddle * 2.0; // 200% safety margin - ultra aggressive
+    }
+
+    /**
+     * Predict if any ball will be near a present within a reasonable time window
+     * This enables strategic present collection when there's synergy opportunity
+     */
+    predictBallNearPresent(present, balls) {
+        if (!present || !balls || balls.length === 0) return false;
+
+        const PREDICTION_TIME_WINDOW = 2000; // 2 seconds into the future
+        const NEAR_DISTANCE = 100; // pixels to consider "near"
+        const STEPS = 40; // 50ms per step for 2 seconds
+        const TIME_STEP = PREDICTION_TIME_WINDOW / STEPS;
+
+        for (const ball of balls) {
+            if (!ball) continue;
+
+            // Use the physics-accurate simulation
+            const trajectory = this.simulateBallTrajectoryWithBounces(ball, this.paddle.y);
+            if (!trajectory || trajectory.points.length === 0) continue;
+
+            // Check each point in the trajectory
+            for (let i = 0; i < trajectory.points.length && i < STEPS; i++) {
+                const point = trajectory.points[i];
+                const time = (i / STEPS) * PREDICTION_TIME_WINDOW;
+
+                // Calculate present position at this time - convert velocity from pixels/frame to pixels/ms
+                const presentY = present.y + (present.velocity * 60) * (time / 1000);
+
+                // Calculate distance between ball and present
+                const distance = Math.sqrt(Math.pow(point.x - present.x, 2) + Math.pow(point.y - presentY, 2));
+
+                if (distance < NEAR_DISTANCE) {
+                    // Ball will be near present - also check if paddle can reach this area
+                    const paddleReachTime = Math.abs(present.x - (this.paddle.x + this.paddle.width / 2)) / this.config.maxSpeed;
+                    const timeUntilPresentReachesPaddle = (this.paddle.y - present.y) / (present.velocity * 60);
+
+                    // Only consider it a good opportunity if we can reach the present in time
+                    if (paddleReachTime < timeUntilPresentReachesPaddle) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -151,62 +269,15 @@ export class AIPlayer {
 
     /**
      * Simulate ball trajectory to predict landing position
-     * Accounts for wall bounces and approximate brick collisions
+     * Uses the new physics-accurate simulation system
      */
     simulateBallTrajectory(ball) {
-        const MAX_SIMULATION_STEPS = 1000; // Prevent infinite loops
-        const SIMULATION_TIME_STEP = 1; // Simulate 1 frame at a time
-
-        // Clone ball state for simulation
-        let simX = ball.x;
-        let simY = ball.y;
-        let simDx = ball.dx;
-        let simDy = ball.dy;
-
-        const paddleY = this.paddle.y;
-        const wallThickness = this.game.canvas.width * 0.011;
-        const canvasWidth = this.game.canvas.width;
-
-        // Simulate forward in time
-        for (let step = 0; step < MAX_SIMULATION_STEPS; step++) {
-            // Update position
-            simX += simDx * SIMULATION_TIME_STEP;
-            simY += simDy * SIMULATION_TIME_STEP;
-
-            // Check wall bounces (left/right)
-            if (simX <= wallThickness || simX >= canvasWidth - wallThickness) {
-                simDx = -simDx;
-                simX = simX <= wallThickness ? wallThickness : canvasWidth - wallThickness;
-            }
-
-            // Check top wall bounce
-            const topWallMargin = this.game.canvas.height * 0.033;
-            if (simY <= topWallMargin) {
-                simDy = -simDy;
-                simY = topWallMargin;
-            }
-
-            // Check if ball reached paddle level
-            if (simY >= paddleY && simDy > 0) {
-                // Ball has reached paddle level, return predicted X position
-                return simX;
-            }
-
-            // Simple brick collision approximation
-            // If ball enters brick area, assume it bounces vertically
-            const brickAreaBottom = this.game.canvas.height * 0.5; // Approximate
-            if (simY < brickAreaBottom && simDy < 0) {
-                // Ball moving upward in brick area - might hit a brick
-                // Simple approximation: reverse vertical direction
-                const bricks = this.game.levelManager?.bricks;
-                if (bricks && this.isBrickInPath(simX, simY, bricks)) {
-                    simDy = -simDy; // Bounce back down
-                }
-            }
+        const trajectory = this.simulateBallTrajectoryWithBounces(ball, this.paddle.y);
+        if (!trajectory) {
+            return this.game.canvas.width / 2; // Fallback
         }
 
-        // Simulation didn't converge, return center as fallback
-        return this.game.canvas.width / 2;
+        return trajectory.finalX;
     }
 
     /**
@@ -250,23 +321,26 @@ export class AIPlayer {
             presents = [];
         }
 
+        // Much less conservative dangerous ball detection
         const hasDangerousBalls = balls.some(ball =>
-            ball && ball.y > this.game.canvas.height * 0.7 && ball.dy > 0
+            ball && ball.y > this.game.canvas.height * 0.85 && ball.dy > 5.0 // Much stricter criteria
         );
 
+        // More generous present detection - consider almost all presents valuable
         const hasValuablePresents = presents.some(present =>
-            present && present.y > this.game.canvas.height * 0.5 &&
-            this.getPresentPriority(present.type) > 0.7
+            present && present.y > this.game.canvas.height * 0.2 && // Much higher threshold - consider presents much higher up
+            this.getPresentPriority(present.type) > 0.5  // Reasonable threshold but with increased priorities
         );
 
-        if (hasDangerousBalls) {
-            this.currentStrategy = 'defensive';
-        } else if (hasValuablePresents && this.config.presentPriority > 0.5) {
+        // Priority order: presents > aggressive > balanced > defensive
+        if (hasValuablePresents && this.config.presentPriority > 0.8) {
             this.currentStrategy = 'present_collection';
         } else if (this.config.aggressiveMode && balls.length === 1) {
             this.currentStrategy = 'aggressive';
-        } else {
+        } else if (!hasDangerousBalls) {
             this.currentStrategy = 'balanced';
+        } else {
+            this.currentStrategy = 'defensive';
         }
     }
 
@@ -278,43 +352,103 @@ export class AIPlayer {
         let highestPriority = -Infinity;
         let targetBrick = null;
         let ballToTarget = null;
+        let isTargetingBall = false;
 
         // Defensive checks
         const safeBalls = Array.isArray(balls) ? balls : [];
         const safePresents = Array.isArray(presents) ? presents : [];
 
-        // Check ball interception positions
+        // First, evaluate all ball interception positions
+        const ballTargets = [];
         safeBalls.forEach(ball => {
             if (!ball) return;
             const intersection = this.predictBallPaddleIntersection(ball);
             if (intersection) {
                 const priority = this.getBallPriority(ball);
-                if (priority > highestPriority) {
-                    highestPriority = priority;
-                    targetX = intersection.x;
-                    ballToTarget = ball;
-
-                    // Select target brick for this ball
-                    targetBrick = this.selectTargetBrick(ball);
-                }
+                ballTargets.push({
+                    targetX: intersection.x,
+                    priority: priority * this.config.ballPresentPriorityRatio, // Boost ball priority
+                    ball: ball,
+                    intersection: intersection
+                });
             }
         });
 
-        // Check present collection opportunities
-        if (this.currentStrategy === 'present_collection' || this.currentStrategy === 'balanced') {
-            safePresents.forEach(present => {
-                if (!present) return;
-                const intersection = this.predictPresentPaddleIntersection(present);
-                if (intersection) {
-                    const priority = this.getPresentPriority(present.type) * this.config.presentPriority;
-                    if (priority > highestPriority) {
-                        highestPriority = priority;
-                        targetX = intersection.x;
-                        targetBrick = null; // Don't target bricks when collecting presents
-                        ballToTarget = null;
-                    }
+        // Then, evaluate present collection opportunities
+        const presentTargets = [];
+        // Always consider presents, not just in specific strategies
+        safePresents.forEach(present => {
+            if (!present) return;
+            const intersection = this.predictPresentPaddleIntersection(present);
+            if (intersection) {
+                const priority = this.getPresentPriority(present.type) * this.config.presentPriority;
+                presentTargets.push({
+                    targetX: intersection.x,
+                    priority: priority,
+                    present: present,
+                    intersection: intersection
+                });
+            }
+        });
+
+        // Choose highest priority target, with balls getting preference due to boosted priority
+        let bestTarget = null;
+        let maxPriority = -Infinity;
+
+        // Check ball targets first (they have boosted priority)
+        ballTargets.forEach(ballTarget => {
+            if (ballTarget.priority > maxPriority) {
+                maxPriority = ballTarget.priority;
+                bestTarget = ballTarget;
+                isTargetingBall = true;
+            }
+        });
+
+        // Consider presents even with balls around, but with modified priority
+        if (presentTargets.length > 0) {
+            presentTargets.forEach(presentTarget => {
+                // Enhanced safety check: check if it's safe to collect this present
+                const isSafeToCollect = this.isSafeToCollectPresent(presentTarget.present, safeBalls);
+
+                // Predictive bonus catching: check if any balls will be near this present soon
+                const willBallBeNearPresent = this.predictBallNearPresent(presentTarget.present, safeBalls);
+
+                // Boost present priority if ball will be nearby (synergy opportunity)
+                let adjustedPriority = presentTarget.priority;
+                if (willBallBeNearPresent) {
+                    adjustedPriority *= 2.2; // Increased boost for synergy
+                }
+
+                // Additional safety boost for presents that are safe to collect
+                if (isSafeToCollect) {
+                    adjustedPriority *= 1.5; // Increased safety boost
+                }
+
+                // Even if not perfectly safe, still consider high-value presents
+                const presentValue = this.getPresentPriority(presentTarget.present.type);
+                if (!isSafeToCollect && presentValue > 0.8) {
+                    adjustedPriority *= 0.7; // Reduce priority but don't eliminate
+                }
+
+                // Compare with current best target
+                if (adjustedPriority > maxPriority) {
+                    maxPriority = adjustedPriority;
+                    bestTarget = presentTarget;
+                    bestTarget.adjustedPriority = adjustedPriority; // Store for debugging
+                    bestTarget.isSafeToCollect = isSafeToCollect;
+                    isTargetingBall = false;
                 }
             });
+        }
+
+        // Set target based on best choice
+        if (bestTarget) {
+            targetX = bestTarget.targetX;
+
+            if (isTargetingBall && bestTarget.ball) {
+                ballToTarget = bestTarget.ball;
+                targetBrick = this.selectTargetBrick(bestTarget.ball);
+            }
         }
 
         // If we have a target brick and ball, calculate paddle position to hit it
@@ -331,12 +465,10 @@ export class AIPlayer {
         // Store target brick for debug visualization
         this.targetBrick = targetBrick;
 
-        // FIX 2: Apply exponential smoothing to stabilize target position
-        // This prevents jitter from small variations in target calculation
+        // Apply exponential smoothing to stabilize target position
         if (this.smoothedTargetX === null) {
             this.smoothedTargetX = targetX;
         } else {
-            // Exponential moving average - smooths out jitter
             this.smoothedTargetX = this.smoothedTargetX * (1 - this.targetSmoothingFactor) +
                                   targetX * this.targetSmoothingFactor;
         }
@@ -349,42 +481,119 @@ export class AIPlayer {
      */
     predictBallPaddleIntersection(ball) {
         const paddleY = this.paddle.y;
+        const canvasWidth = this.game.canvas.width;
 
         // Check if ball is moving towards paddle
         if (ball.dy <= 0 || ball.y > paddleY) return null;
 
-        // Calculate time to reach paddle level
-        const timeToPaddle = (paddleY - ball.y) / ball.dy;
-        if (timeToPaddle <= 0) return null;
+        // Use the same trajectory simulation for both prediction and visualization
+        const trajectory = this.simulateBallTrajectoryWithBounces(ball, paddleY);
+        if (!trajectory) return null;
 
-        // Calculate x position at paddle level
-        let predictedX = ball.x + ball.dx * timeToPaddle;
+        const distance = Math.sqrt(Math.pow(trajectory.finalX - ball.x, 2) + Math.pow(paddleY - ball.y, 2));
 
-        // Account for wall bounces
-        let bounces = 0;
-        while (predictedX < 0 || predictedX > this.game.canvas.width) {
-            if (predictedX < 0) {
-                predictedX = -predictedX;
-                bounces++;
-            } else if (predictedX > this.game.canvas.width) {
-                predictedX = 2 * this.game.canvas.width - predictedX;
-                bounces++;
-            }
+        // Reduce accuracy for corner cases (when ball is near walls)
+        let cornerPenalty = 0;
+        const nearLeftWall = ball.x < 50;
+        const nearRightWall = ball.x > canvasWidth - 50;
+        const nearTopWall = ball.y < 80;
 
-            // Limit bounce calculations to prevent infinite loops
-            if (bounces > 10) return null;
+        if ((nearLeftWall || nearRightWall) && nearTopWall) {
+            cornerPenalty = 0.2;
+        } else if (nearLeftWall || nearRightWall) {
+            cornerPenalty = 0.1;
         }
 
-        // Add prediction accuracy based on distance
-        const distance = Math.sqrt(Math.pow(predictedX - ball.x, 2) + Math.pow(paddleY - ball.y, 2));
-        const accuracy = Math.max(0.5, 1 - (distance / this.config.predictionDistance));
+        const accuracy = Math.max(0.3, 1 - (distance / this.config.predictionDistance) - cornerPenalty);
 
         return {
-            x: predictedX,
+            x: trajectory.finalX,
             accuracy: accuracy,
-            time: timeToPaddle,
-            distance: distance
+            time: trajectory.totalTime,
+            distance: distance,
+            cornerCase: cornerPenalty > 0,
+            bounces: trajectory.bounces.length,
+            trajectory: trajectory // Store full trajectory for visualization
         };
+    }
+
+    /**
+     * Simulate ball trajectory with bounces using exact Ball.js physics
+     * This method provides both final position and full trajectory path for visualization
+     */
+    simulateBallTrajectoryWithBounces(ball, targetY) {
+        if (ball.dy <= 0) return null;
+
+        const MAX_STEPS = 1000;
+        const STEP_SIZE = 1; // Same as Ball.js frame step
+
+        // Clone ball state
+        let simX = ball.x;
+        let simY = ball.y;
+        let simDx = ball.dx;
+        let simDy = ball.dy;
+
+        const canvasWidth = this.game.canvas.width;
+        const canvasHeight = this.game.canvas.height;
+
+        // Trajectory data for visualization
+        const points = [{x: simX, y: simY}];
+        const bounces = [];
+        let totalTime = 0;
+
+        for (let step = 0; step < MAX_STEPS; step++) {
+            // Update position (exact same as Ball.js)
+            simX += simDx * STEP_SIZE;
+            simY += simDy * STEP_SIZE;
+            totalTime += STEP_SIZE;
+
+            // Store current point
+            points.push({x: simX, y: simY});
+
+            // Wall collision (left/right) - EXACT copy from Ball.js
+            if (simX - ball.radius <= 0 || simX + ball.radius >= canvasWidth) {
+                simDx = -simDx;
+                simX = simX - ball.radius <= 0 ? ball.radius : canvasWidth - ball.radius;
+
+                bounces.push({
+                    x: simX,
+                    y: simY,
+                    type: 'vertical',
+                    time: totalTime
+                });
+            }
+
+            // Wall collision (top) - EXACT copy from Ball.js
+            if (simY - ball.radius <= 30) {
+                simDy = -simDy;
+                simY = 30 + ball.radius;
+
+                bounces.push({
+                    x: simX,
+                    y: simY,
+                    type: 'horizontal',
+                    time: totalTime
+                });
+            }
+
+            // Check if we've reached target Y position
+            if (simY >= targetY) {
+                return {
+                    finalX: simX,
+                    finalY: simY,
+                    totalTime: totalTime,
+                    points: points,
+                    bounces: bounces
+                };
+            }
+
+            // Stop if ball goes off screen
+            if (simY > canvasHeight) {
+                break;
+            }
+        }
+
+        return null; // Failed to reach target
     }
 
     /**
@@ -393,8 +602,8 @@ export class AIPlayer {
     predictPresentPaddleIntersection(present) {
         const paddleY = this.paddle.y;
 
-        // Calculate time to reach paddle level
-        const timeToPaddle = (paddleY - present.y) / present.velocity;
+        // Calculate time to reach paddle level - convert velocity from pixels/frame to pixels/second
+        const timeToPaddle = (paddleY - present.y) / (present.velocity * 60);
         if (timeToPaddle <= 0) return null;
 
         // Presents fall straight down
@@ -443,17 +652,17 @@ export class AIPlayer {
      */
     getPresentPriority(presentType) {
         const priorities = {
-            'MULTI_BALL': 0.9,
-            'EXPAND_PADDLE': 0.85,
-            'SLOW_BALL': 0.8,
-            'SHIELD': 0.95,
-            'ENERGY_BOOST': 0.7,
-            'ENERGY_FREE': 0.75,
-            'POWER_SHOT': 0.6,
-            'BONUS_POINTS': 0.4
+            'MULTI_BALL': 1.8,      // Greatly increased - very valuable
+            'EXPAND_PADDLE': 1.6,   // Greatly increased - helps catch more presents
+            'SLOW_BALL': 1.5,       // Greatly increased - makes gameplay easier
+            'SHIELD': 1.7,          // Greatly increased - safety allows more present hunting
+            'ENERGY_BOOST': 1.4,    // Increased - energy is important
+            'ENERGY_FREE': 1.9,     // Greatly increased - ultimate present hunting tool
+            'POWER_SHOT': 1.2,      // Increased - useful for clearing bricks
+            'BONUS_POINTS': 1.0     // Increased to baseline
         };
 
-        return priorities[presentType] || 0.5;
+        return priorities[presentType] || 1.2; // Increased default
     }
 
     /**
@@ -862,7 +1071,7 @@ export class AIPlayer {
             }
         }
 
-        // Draw prediction lines
+        // Draw prediction lines with proper wall bounces
         ctx.strokeStyle = 'rgba(255, 255, 0, 0.5)';
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 5]);
@@ -872,10 +1081,8 @@ export class AIPlayer {
             if (!ball) return;
             const intersection = this.predictBallPaddleIntersection(ball);
             if (intersection) {
-                ctx.beginPath();
-                ctx.moveTo(ball.x, ball.y);
-                ctx.lineTo(intersection.x, this.paddle.y);
-                ctx.stroke();
+                // Draw trajectory with wall bounces
+                this.drawTrajectoryWithBounces(ctx, ball, intersection);
 
                 // Draw intersection point (predicted)
                 ctx.fillStyle = 'yellow';
@@ -917,10 +1124,80 @@ export class AIPlayer {
             ctx.stroke();
         }
 
+        // Draw present targeting lines - enhanced to show all presents being evaluated
+        const presents = this.game.presentSystem?.activePresents || [];
+        presents.forEach(present => {
+            if (!present) return;
+
+            // Calculate intersection and priority
+            const intersection = this.predictPresentPaddleIntersection(present);
+            const priority = this.getPresentPriority(present.type) * this.config.presentPriority;
+            const isSafe = this.isSafeToCollectPresent(present, this.game.balls || []);
+            const hasBallNear = this.predictBallNearPresent(present, this.game.balls || []);
+
+            // Check if this present is being targeted (larger targeting radius)
+            const isTargeted = Math.abs(present.x - this.targetPosition) < 80; // Increased from 50
+            const isPredictive = hasBallNear;
+
+            // Draw line from paddle to present for ALL presents being considered
+            if (intersection && priority > 0.3) {
+                let lineColor, lineWidth, alpha;
+
+                if (isTargeted) {
+                    lineColor = isPredictive ? 'rgba(0, 255, 255, 0.9)' : 'rgba(255, 170, 0, 0.9)'; // Cyan for predictive, orange for targeted
+                    lineWidth = 3;
+                } else if (isSafe && priority > 0.8) {
+                    lineColor = 'rgba(0, 255, 0, 0.6)'; // Green for safe, high priority
+                    lineWidth = 2;
+                } else {
+                    lineColor = 'rgba(255, 255, 0, 0.4)'; // Yellow for being considered
+                    lineWidth = 1;
+                }
+
+                ctx.strokeStyle = lineColor;
+                ctx.lineWidth = lineWidth;
+                ctx.setLineDash(isTargeted ? [8, 4] : [4, 8]);
+                ctx.beginPath();
+                ctx.moveTo(this.paddle.x + this.paddle.width / 2, this.paddle.y);
+                ctx.lineTo(present.x, present.y);
+                ctx.stroke();
+
+                // Draw present indicator circle
+                ctx.fillStyle = lineColor.replace('0.9', '0.3').replace('0.6', '0.2').replace('0.4', '0.1');
+                ctx.beginPath();
+                ctx.arc(present.x, present.y, isTargeted ? 20 : 15, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Draw priority and safety indicators
+                ctx.fillStyle = 'white';
+                ctx.font = isTargeted ? 'bold 11px Arial' : '9px Arial';
+                ctx.textAlign = 'center';
+
+                // Show priority
+                const priorityText = priority.toFixed(1);
+                ctx.fillText(priorityText, present.x, present.y - 25);
+
+                // Show safety indicator
+                if (isSafe) {
+                    ctx.fillStyle = '#00FF00';
+                    ctx.fillText('✓', present.x + 15, present.y - 25);
+                } else {
+                    ctx.fillStyle = '#FF6600';
+                    ctx.fillText('⚠', present.x + 15, present.y - 25);
+                }
+
+                // Show predictive indicator
+                if (isPredictive) {
+                    ctx.fillStyle = '#00FFFF';
+                    ctx.fillText('★', present.x - 15, present.y - 25);
+                }
+            }
+        });
+
         // Draw AI status with brick analysis
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-        ctx.fillRect(5, 5, 280, 160);
+        ctx.fillRect(5, 5, 280, 190);
 
         ctx.fillStyle = 'white';
         ctx.font = '14px Arial';
@@ -929,26 +1206,167 @@ export class AIPlayer {
         ctx.fillText(`Mode: ${this.config.aggressiveMode ? 'Aggressive' : 'Defensive'}`, 10, 45);
         ctx.fillText(`Balls Saved: ${this.stats.ballsSaved}`, 10, 65);
 
-        // Target brick info
+        // Target info (brick or present)
         if (this.targetBrick) {
             ctx.fillStyle = '#FF6666';
             ctx.fillText(`Target: Brick at (${Math.round(this.targetBrick.x)}, ${Math.round(this.targetBrick.y)})`, 10, 85);
         } else {
-            ctx.fillStyle = '#999';
-            ctx.fillText(`Target: None`, 10, 85);
+            // Check if we're targeting a present (predictive or regular)
+            const presents = this.game.presentSystem?.activePresents || [];
+            const targetedPresent = presents.find(p => p && Math.abs(p.x - this.targetPosition) < 50);
+
+            if (targetedPresent) {
+                const isPredictive = this.predictBallNearPresent(targetedPresent, this.game.balls || []);
+                const isSafe = this.isSafeToCollectPresent(targetedPresent, this.game.balls || []);
+                ctx.fillStyle = isPredictive ? '#00FFFF' : '#FFAA00';
+                const priorityText = isPredictive ? 'Present (Predictive!)' : 'Present';
+                const safetyText = isSafe ? ' ✓Safe' : ' ⚠Risky';
+                ctx.fillText(`Target: ${priorityText}${safetyText}`, 10, 85);
+            } else {
+                ctx.fillStyle = '#999';
+                ctx.fillText(`Target: Ball Defense`, 10, 85);
+            }
         }
+
+        // Priority info
+        ctx.fillStyle = '#AAFFAA';
+        ctx.fillText(`Ball Priority Ratio: ${this.config.ballPresentPriorityRatio}x`, 10, 105);
 
         // Brick density info
         ctx.fillStyle = '#FFD700';
-        ctx.fillText(`Brick Analysis:`, 10, 110);
+        ctx.fillText(`Brick Analysis:`, 10, 125);
         ctx.fillStyle = '#FF6666';
-        ctx.fillText(`  Left: ${brickAnalysis.leftCount} (${(brickAnalysis.leftDensity * 100).toFixed(0)}%)`, 10, 125);
+        ctx.fillText(`  Left: ${brickAnalysis.leftCount} (${(brickAnalysis.leftDensity * 100).toFixed(0)}%)`, 10, 140);
         ctx.fillStyle = '#66FF66';
-        ctx.fillText(`  Center: ${brickAnalysis.centerCount} (${(brickAnalysis.centerDensity * 100).toFixed(0)}%)`, 10, 140);
+        ctx.fillText(`  Center: ${brickAnalysis.centerCount} (${(brickAnalysis.centerDensity * 100).toFixed(0)}%)`, 10, 155);
         ctx.fillStyle = '#6666FF';
-        ctx.fillText(`  Right: ${brickAnalysis.rightCount} (${(brickAnalysis.rightDensity * 100).toFixed(0)}%)`, 10, 155);
+        ctx.fillText(`  Right: ${brickAnalysis.rightCount} (${(brickAnalysis.rightDensity * 100).toFixed(0)}%)`, 10, 170);
 
         ctx.restore();
+    }
+
+    /**
+     * Draw trajectory with wall bounces for debug visualization
+     */
+    drawTrajectoryWithBounces(ctx, ball, intersection) {
+        if (!intersection.trajectory) {
+            // Fallback to simple line if no trajectory data
+            ctx.beginPath();
+            ctx.moveTo(ball.x, ball.y);
+            ctx.lineTo(intersection.x, this.paddle.y);
+            ctx.stroke();
+            return;
+        }
+
+        const trajectory = intersection.trajectory;
+        const paddleY = this.paddle.y;
+
+        // Draw trajectory path using stored points
+        ctx.beginPath();
+        ctx.moveTo(trajectory.points[0].x, trajectory.points[0].y);
+
+        // Draw line segments through all trajectory points
+        for (let i = 1; i < trajectory.points.length; i++) {
+            const point = trajectory.points[i];
+
+            // Stop drawing if we've reached paddle level
+            if (point.y >= paddleY) {
+                ctx.lineTo(intersection.x, paddleY);
+                break;
+            }
+
+            ctx.lineTo(point.x, point.y);
+        }
+
+        // Ensure we reach the final intersection point
+        ctx.lineTo(intersection.x, paddleY);
+        ctx.stroke();
+
+        // Draw bounce points with different colors for clarity
+        trajectory.bounces.forEach(bounce => {
+            ctx.fillStyle = bounce.type === 'vertical' ? 'rgba(255, 100, 100, 0.8)' : 'rgba(100, 255, 100, 0.8)';
+            ctx.beginPath();
+            ctx.arc(bounce.x, bounce.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // Draw ball starting position
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Draw target point
+        ctx.fillStyle = intersection.cornerCase ? 'rgba(255, 165, 0, 0.9)' : 'rgba(0, 255, 0, 0.9)';
+        ctx.fillRect(intersection.x - 4, paddleY - 4, 8, 8);
+
+        // Optional: Draw predicted bounce information
+        if (trajectory.bounces.length > 0) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.font = '10px Arial';
+            ctx.textAlign = 'left';
+
+            // Show bounce count
+            ctx.fillText(`${trajectory.bounces.length} bounce(s)`, ball.x + 10, ball.y - 10);
+
+            // Show first bounce details
+            if (trajectory.bounces.length > 0) {
+                const firstBounce = trajectory.bounces[0];
+                const bounceType = firstBounce.type === 'vertical' ? 'Wall' : 'Top';
+                ctx.fillText(`First: ${bounceType}`, ball.x + 10, ball.y + 10);
+            }
+        }
+    }
+
+    /**
+     * Debug present targeting decisions - logs detailed analysis
+     */
+    debugPresentDecision(balls, presents, optimalPosition) {
+        // Log every 60 frames (1 second at 60fps) to avoid spam
+        if (!this.lastDebugLog || Date.now() - this.lastDebugLog > 1000) {
+            console.log(`\n🤖 AI Present Decision Analysis [Strategy: ${this.currentStrategy}]`);
+            console.log(`Target Position: ${Math.round(optimalPosition)}`);
+            console.log(`Presents Available: ${presents.length}`);
+
+            // Find targeted present
+            const targetedPresent = presents.find(p =>
+                p && Math.abs(p.x - optimalPosition) < 80
+            );
+
+            if (targetedPresent) {
+                console.log(`🎯 TARGETING: ${targetedPresent.type} at (${Math.round(targetedPresent.x)}, ${Math.round(targetedPresent.y)})`);
+
+                const priority = this.getPresentPriority(targetedPresent.type) * this.config.presentPriority;
+                const isSafe = this.isSafeToCollectPresent(targetedPresent, balls);
+                const hasBallNear = this.predictBallNearPresent(targetedPresent, balls);
+
+                console.log(`  Priority: ${priority.toFixed(2)} | Safe: ${isSafe} | Ball Near: ${hasBallNear}`);
+            } else {
+                console.log(`⚠️ NOT TARGETING ANY PRESENT`);
+
+                // Show why presents aren't being targeted
+                presents.forEach((present, index) => {
+                    if (!present) return;
+
+                    const intersection = this.predictPresentPaddleIntersection(present);
+                    const priority = this.getPresentPriority(present.type) * this.config.presentPriority;
+                    const isSafe = this.isSafeToCollectPresent(present, balls);
+                    const distance = Math.abs(present.x - optimalPosition);
+
+                    if (!intersection) {
+                        console.log(`  Present ${index} (${present.type}): No intersection predicted`);
+                    } else if (priority < 0.5) {
+                        console.log(`  Present ${index} (${present.type}): Low priority ${priority.toFixed(2)}`);
+                    } else if (!isSafe) {
+                        console.log(`  Present ${index} (${present.type}): Unsafe`);
+                    } else if (distance > 80) {
+                        console.log(`  Present ${index} (${present.type}): Too far (${Math.round(distance)}px)`);
+                    }
+                });
+            }
+
+            this.lastDebugLog = Date.now();
+        }
     }
 
     /**
