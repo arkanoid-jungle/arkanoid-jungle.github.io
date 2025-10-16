@@ -346,8 +346,18 @@ export class PresentSystem {
         // This refreshes the timer even if paddle is already expanded
         this.activeEffects.expandedPaddle.level++;
         const expansionFactor = 1.4; // 40% increase
+        const oldWidth = paddle.width;
         paddle.width *= expansionFactor;
         paddle.width = Math.min(paddle.width, 240); // Max width limit
+
+        // Adjust paddle position to prevent going out of bounds
+        const canvasWidth = this.game.canvas.width;
+        const wallThickness = canvasWidth * 0.011;
+        const maxValidX = canvasWidth - wallThickness - paddle.width;
+        
+        if (paddle.x > maxValidX) {
+            paddle.x = maxValidX;
+        }
 
         // Reset duration to full time (15 seconds)
         this.activeEffects.expandedPaddle.duration = this.getEffectDuration('expandPaddle');
