@@ -35,6 +35,10 @@ export class AIPlayer {
         // Ball prediction cache
         this.predictionCache = new Map();
         this.predictionHistory = [];
+
+        // Target position smoothing to prevent jitter
+        this.smoothedTargetX = null;
+        this.targetSmoothingFactor = 0.3; // 0 = no smoothing, 1 = instant
     }
 
     /**
@@ -61,6 +65,26 @@ export class AIPlayer {
 
         if (balls.length === 0) return;
 
+        // Check if ball is far away - use prediction mode instead of idle
+        const closestBallDistance = this.getClosestBallDistance(balls);
+        const IDLE_DISTANCE_THRESHOLD = 200; // pixels
+
+        if (closestBallDistance > IDLE_DISTANCE_THRESHOLD) {
+            // Ball is far away - predict where it will land and pre-position
+            const predictedLanding = this.predictBallLanding(balls);
+
+            if (predictedLanding) {
+                // Move slowly toward predicted landing position (energy-efficient)
+                this.movePaddle(predictedLanding, true); // Pass true for "slow mode"
+            } else {
+                // No prediction available - move to center for defensive positioning
+                const centerX = this.game.canvas.width / 2;
+                this.movePaddle(centerX, true);
+            }
+
+            return; // Skip normal targeting logic
+        }
+
         // Determine current strategy
         this.determineStrategy(balls, presents);
 
@@ -77,6 +101,138 @@ export class AIPlayer {
         this.updateStats(balls, presents);
 
         this.lastUpdate = currentTime;
+    }
+
+    /**
+     * Get distance to closest ball (helper for prediction state detection)
+     */
+    getClosestBallDistance(balls) {
+        if (!balls || balls.length === 0) return Infinity;
+
+        let closestDistance = Infinity;
+        balls.forEach(ball => {
+            if (!ball) return;
+            const distance = this.paddle.y - ball.y;
+            if (distance > 0 && distance < closestDistance) {
+                closestDistance = distance;
+            }
+        });
+
+        return closestDistance;
+    }
+
+    /**
+     * Predict where the ball will eventually land based on current trajectory
+     * Simulates ball physics including wall bounces and brick collisions
+     */
+    predictBallLanding(balls) {
+        if (!balls || balls.length === 0) return null;
+
+        // Use the ball moving downward with highest speed (most immediate threat)
+        let targetBall = null;
+        let highestDownwardSpeed = 0;
+
+        balls.forEach(ball => {
+            if (!ball) return;
+            if (ball.dy > highestDownwardSpeed) {
+                highestDownwardSpeed = ball.dy;
+                targetBall = ball;
+            }
+        });
+
+        if (!targetBall) {
+            // No ball moving downward, find the one most likely to come down soon
+            targetBall = balls[0];
+        }
+
+        // Simulate ball trajectory
+        return this.simulateBallTrajectory(targetBall);
+    }
+
+    /**
+     * Simulate ball trajectory to predict landing position
+     * Accounts for wall bounces and approximate brick collisions
+     */
+    simulateBallTrajectory(ball) {
+        const MAX_SIMULATION_STEPS = 1000; // Prevent infinite loops
+        const SIMULATION_TIME_STEP = 1; // Simulate 1 frame at a time
+
+        // Clone ball state for simulation
+        let simX = ball.x;
+        let simY = ball.y;
+        let simDx = ball.dx;
+        let simDy = ball.dy;
+
+        const paddleY = this.paddle.y;
+        const wallThickness = this.game.canvas.width * 0.011;
+        const canvasWidth = this.game.canvas.width;
+
+        // Simulate forward in time
+        for (let step = 0; step < MAX_SIMULATION_STEPS; step++) {
+            // Update position
+            simX += simDx * SIMULATION_TIME_STEP;
+            simY += simDy * SIMULATION_TIME_STEP;
+
+            // Check wall bounces (left/right)
+            if (simX <= wallThickness || simX >= canvasWidth - wallThickness) {
+                simDx = -simDx;
+                simX = simX <= wallThickness ? wallThickness : canvasWidth - wallThickness;
+            }
+
+            // Check top wall bounce
+            const topWallMargin = this.game.canvas.height * 0.033;
+            if (simY <= topWallMargin) {
+                simDy = -simDy;
+                simY = topWallMargin;
+            }
+
+            // Check if ball reached paddle level
+            if (simY >= paddleY && simDy > 0) {
+                // Ball has reached paddle level, return predicted X position
+                return simX;
+            }
+
+            // Simple brick collision approximation
+            // If ball enters brick area, assume it bounces vertically
+            const brickAreaBottom = this.game.canvas.height * 0.5; // Approximate
+            if (simY < brickAreaBottom && simDy < 0) {
+                // Ball moving upward in brick area - might hit a brick
+                // Simple approximation: reverse vertical direction
+                const bricks = this.game.levelManager?.bricks;
+                if (bricks && this.isBrickInPath(simX, simY, bricks)) {
+                    simDy = -simDy; // Bounce back down
+                }
+            }
+        }
+
+        // Simulation didn't converge, return center as fallback
+        return this.game.canvas.width / 2;
+    }
+
+    /**
+     * Check if there's a brick near the simulated ball position
+     * Simplified check for trajectory prediction
+     */
+    isBrickInPath(x, y, bricks) {
+        if (!Array.isArray(bricks)) return false;
+
+        const CHECK_RADIUS = 30; // pixels - approximation radius
+
+        for (let column of bricks) {
+            if (!Array.isArray(column)) continue;
+
+            for (let brick of column) {
+                if (!brick || brick.destroyed) continue;
+
+                // Check if brick is near this position
+                if (Math.abs(brick.x + brick.width / 2 - x) < CHECK_RADIUS &&
+                    Math.abs(brick.y + brick.height / 2 - y) < CHECK_RADIUS) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -120,6 +276,8 @@ export class AIPlayer {
     calculateOptimalPosition(balls, presents) {
         let targetX = this.paddle.x + this.paddle.width / 2;
         let highestPriority = -Infinity;
+        let targetBrick = null;
+        let ballToTarget = null;
 
         // Defensive checks
         const safeBalls = Array.isArray(balls) ? balls : [];
@@ -134,6 +292,10 @@ export class AIPlayer {
                 if (priority > highestPriority) {
                     highestPriority = priority;
                     targetX = intersection.x;
+                    ballToTarget = ball;
+
+                    // Select target brick for this ball
+                    targetBrick = this.selectTargetBrick(ball);
                 }
             }
         });
@@ -148,15 +310,17 @@ export class AIPlayer {
                     if (priority > highestPriority) {
                         highestPriority = priority;
                         targetX = intersection.x;
+                        targetBrick = null; // Don't target bricks when collecting presents
+                        ballToTarget = null;
                     }
                 }
             });
         }
 
-        // CRITICAL FIX: Add strategic offset to avoid perfect centering
-        // Perfect centering causes vertical bounces - we want angled bounces to hit bricks
-        const strategicOffset = this.calculateStrategicOffset(safeBalls);
-        targetX += strategicOffset;
+        // If we have a target brick and ball, calculate paddle position to hit it
+        if (targetBrick && ballToTarget && this.config.aggressiveMode) {
+            targetX = this.calculatePaddlePositionToHitBrick(ballToTarget, targetBrick, targetX);
+        }
 
         // Apply safety margin and bounds checking
         const paddleHalfWidth = this.paddle.width / 2;
@@ -164,7 +328,20 @@ export class AIPlayer {
                           Math.min(this.game.canvas.width - paddleHalfWidth - this.config.safetyMargin,
                                   targetX));
 
-        return targetX;
+        // Store target brick for debug visualization
+        this.targetBrick = targetBrick;
+
+        // FIX 2: Apply exponential smoothing to stabilize target position
+        // This prevents jitter from small variations in target calculation
+        if (this.smoothedTargetX === null) {
+            this.smoothedTargetX = targetX;
+        } else {
+            // Exponential moving average - smooths out jitter
+            this.smoothedTargetX = this.smoothedTargetX * (1 - this.targetSmoothingFactor) +
+                                  targetX * this.targetSmoothingFactor;
+        }
+
+        return this.smoothedTargetX;
     }
 
     /**
@@ -280,8 +457,99 @@ export class AIPlayer {
     }
 
     /**
+     * Select the best target brick to hit
+     * Returns the brick with the highest combined score based on:
+     * - Vertical priority (lower bricks first)
+     * - Reachability (can we angle the ball to hit it?)
+     * - Brick value (special bricks worth more)
+     */
+    selectTargetBrick(ball) {
+        const bricks = this.game.levelManager?.bricks || [];
+        if (!Array.isArray(bricks) || bricks.length === 0) return null;
+
+        let bestBrick = null;
+        let bestScore = -Infinity;
+
+        // Iterate through all bricks
+        bricks.forEach(column => {
+            if (!Array.isArray(column)) return;
+            column.forEach(brick => {
+                if (!brick || brick.destroyed) return;
+
+                // Score this brick based on multiple factors
+                const score = this.scoreBrick(brick, ball);
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestBrick = brick;
+                }
+            });
+        });
+
+        return bestBrick;
+    }
+
+    /**
+     * Score a brick based on targeting priority
+     * Higher scores indicate better targets
+     */
+    scoreBrick(brick, ball) {
+        // Calculate brick center
+        const brickCenterX = brick.x + brick.width / 2;
+        const brickCenterY = brick.y + brick.height / 2;
+
+        // Factor 1: Vertical priority (lower bricks are higher priority)
+        const verticalPriority = (this.game.canvas.height - brickCenterY) / this.game.canvas.height;
+
+        // Factor 2: Reachability (can we angle to hit it?)
+        const horizontalDistance = Math.abs(brickCenterX - ball.x);
+        const verticalDistance = Math.abs(brickCenterY - ball.y);
+        const reachability = verticalDistance > 0 ? 1 / (1 + horizontalDistance / verticalDistance) : 0.5;
+
+        // Factor 3: Brick value (special bricks worth more)
+        let brickValue = 1.0;
+        if (brick.durability > 1) brickValue = 1.5; // Metal/gold bricks
+        if (brick.type === 'explosive') brickValue = 2.0; // High value
+        if (brick.type === 'diamond') brickValue = 3.0; // Highest value
+
+        // Combine factors with weights
+        return verticalPriority * 0.4 + reachability * 0.4 + brickValue * 0.2;
+    }
+
+    /**
+     * Calculate paddle position needed to hit a specific brick
+     * Uses physics to determine where ball should hit paddle to create the right bounce angle
+     */
+    calculatePaddlePositionToHitBrick(ball, brick, ballIntersectionX) {
+        if (!brick) return ballIntersectionX; // Fallback to defensive position
+
+        // Calculate brick center
+        const brickCenterX = brick.x + brick.width / 2;
+        const brickCenterY = brick.y + brick.height / 2;
+
+        // Calculate desired horizontal direction to hit brick
+        const ballToBrickX = brickCenterX - ballIntersectionX;
+
+        // Determine paddle hit position to create that angle
+        // Paddle hit position ranges from -1 (left edge) to +1 (right edge)
+        // We want to position paddle so ball hits at appropriate spot
+
+        // If brick is to the left, we want ball to hit paddle's right side (to bounce left)
+        // If brick is to the right, we want ball to hit paddle's left side (to bounce right)
+
+        const desiredHitPosition = -Math.sign(ballToBrickX) * 0.6; // -0.6 to 0.6 range
+
+        // Calculate paddle center position needed to achieve this hit
+        const paddleHalfWidth = this.paddle.width / 2;
+        const paddleCenterX = ballIntersectionX - (desiredHitPosition * paddleHalfWidth);
+
+        return paddleCenterX;
+    }
+
+    /**
      * Calculate strategic offset to create angled bounces toward bricks
      * This prevents perfect centering which causes vertical bounces
+     * @deprecated - Replaced by direct brick targeting system
      */
     calculateStrategicOffset(balls) {
         // Analyze brick field to determine where to aim
@@ -408,13 +676,12 @@ export class AIPlayer {
     /**
      * Move paddle towards target position
      */
-    movePaddle(targetX) {
+    movePaddle(targetX, slowMode = false) {
         const paddleCenter = this.paddle.x + this.paddle.width / 2;
         const distance = targetX - paddleCenter;
 
-        // CRITICAL FIX: Add dead zone to prevent infinite energy drain
-        // If paddle is close enough to target, STOP moving to allow energy recovery
-        const DEAD_ZONE = 5; // pixels - close enough threshold
+        // Adjust dead zone based on mode
+        const DEAD_ZONE = slowMode ? 30 : 15; // Larger dead zone in slow mode
         if (Math.abs(distance) <= DEAD_ZONE) {
             // Already at target - stop moving completely to recover energy
             if (this.paddle.velocity !== undefined) {
@@ -423,12 +690,25 @@ export class AIPlayer {
             return; // Don't move at all
         }
 
+        // Calculate speed based on mode
+        let maxSpeed = slowMode ? 2 : this.config.maxSpeed; // Much slower in slow mode
+        let moveSpeed = Math.min(Math.abs(distance), maxSpeed);
+
         // Proportional control: move slower when close to target (smooth approach)
         // This reduces jitter and energy waste while approaching target
-        let moveSpeed = Math.min(Math.abs(distance), this.config.maxSpeed);
-        const slowDownDistance = 50; // Start slowing down when within 50 pixels
+        const slowDownDistance = slowMode ? 100 : 50; // Larger slowdown distance in slow mode
         if (Math.abs(distance) < slowDownDistance) {
             moveSpeed *= Math.abs(distance) / slowDownDistance; // Proportional slowdown
+        }
+
+        // Don't move if speed is too small (prevents micro-movements)
+        const MIN_MOVE_SPEED = 0.5; // Don't move if speed is less than 0.5 pixels/frame
+        if (moveSpeed < MIN_MOVE_SPEED) {
+            // Movement too small - just stop
+            if (this.paddle.velocity !== undefined) {
+                this.paddle.velocity = 0;
+            }
+            return;
         }
 
         // Apply movement
@@ -554,6 +834,34 @@ export class AIPlayer {
 
         ctx.globalAlpha = 1.0;
 
+        // Draw target brick highlight
+        if (this.targetBrick && !this.targetBrick.destroyed) {
+            ctx.strokeStyle = 'rgba(255, 0, 0, 0.8)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 5]);
+            ctx.strokeRect(
+                this.targetBrick.x - 2,
+                this.targetBrick.y - 2,
+                this.targetBrick.width + 4,
+                this.targetBrick.height + 4
+            );
+
+            // Draw line from ball to target brick
+            const safeBalls = this.game.balls || [];
+            if (safeBalls.length > 0 && safeBalls[0]) {
+                ctx.strokeStyle = 'rgba(255, 100, 100, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(safeBalls[0].x, safeBalls[0].y);
+                ctx.lineTo(
+                    this.targetBrick.x + this.targetBrick.width / 2,
+                    this.targetBrick.y + this.targetBrick.height / 2
+                );
+                ctx.stroke();
+            }
+        }
+
         // Draw prediction lines
         ctx.strokeStyle = 'rgba(255, 255, 0, 0.5)';
         ctx.lineWidth = 2;
@@ -577,6 +885,27 @@ export class AIPlayer {
             }
         });
 
+        // Draw predicted landing position (for far-away balls)
+        const closestBallDistance = this.getClosestBallDistance(safeBalls);
+        if (closestBallDistance > 200 && safeBalls.length > 0) {
+            const predictedLanding = this.predictBallLanding(safeBalls);
+            if (predictedLanding) {
+                ctx.strokeStyle = 'rgba(255, 165, 0, 0.7)'; // Orange
+                ctx.lineWidth = 2;
+                ctx.setLineDash([15, 10]);
+                ctx.beginPath();
+                ctx.moveTo(predictedLanding, this.paddle.y - 30);
+                ctx.lineTo(predictedLanding, this.paddle.y + this.paddle.height + 30);
+                ctx.stroke();
+
+                // Draw label
+                ctx.fillStyle = 'orange';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Predicted', predictedLanding, this.paddle.y - 35);
+            }
+        }
+
         // Draw target position (with strategic offset applied)
         if (this.targetPosition !== null) {
             ctx.strokeStyle = 'rgba(0, 255, 0, 0.8)';
@@ -591,7 +920,7 @@ export class AIPlayer {
         // Draw AI status with brick analysis
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-        ctx.fillRect(5, 5, 280, 140);
+        ctx.fillRect(5, 5, 280, 160);
 
         ctx.fillStyle = 'white';
         ctx.font = '14px Arial';
@@ -600,15 +929,24 @@ export class AIPlayer {
         ctx.fillText(`Mode: ${this.config.aggressiveMode ? 'Aggressive' : 'Defensive'}`, 10, 45);
         ctx.fillText(`Balls Saved: ${this.stats.ballsSaved}`, 10, 65);
 
+        // Target brick info
+        if (this.targetBrick) {
+            ctx.fillStyle = '#FF6666';
+            ctx.fillText(`Target: Brick at (${Math.round(this.targetBrick.x)}, ${Math.round(this.targetBrick.y)})`, 10, 85);
+        } else {
+            ctx.fillStyle = '#999';
+            ctx.fillText(`Target: None`, 10, 85);
+        }
+
         // Brick density info
         ctx.fillStyle = '#FFD700';
-        ctx.fillText(`Brick Analysis:`, 10, 90);
+        ctx.fillText(`Brick Analysis:`, 10, 110);
         ctx.fillStyle = '#FF6666';
-        ctx.fillText(`  Left: ${brickAnalysis.leftCount} (${(brickAnalysis.leftDensity * 100).toFixed(0)}%)`, 10, 105);
+        ctx.fillText(`  Left: ${brickAnalysis.leftCount} (${(brickAnalysis.leftDensity * 100).toFixed(0)}%)`, 10, 125);
         ctx.fillStyle = '#66FF66';
-        ctx.fillText(`  Center: ${brickAnalysis.centerCount} (${(brickAnalysis.centerDensity * 100).toFixed(0)}%)`, 10, 120);
+        ctx.fillText(`  Center: ${brickAnalysis.centerCount} (${(brickAnalysis.centerDensity * 100).toFixed(0)}%)`, 10, 140);
         ctx.fillStyle = '#6666FF';
-        ctx.fillText(`  Right: ${brickAnalysis.rightCount} (${(brickAnalysis.rightDensity * 100).toFixed(0)}%)`, 10, 135);
+        ctx.fillText(`  Right: ${brickAnalysis.rightCount} (${(brickAnalysis.rightDensity * 100).toFixed(0)}%)`, 10, 155);
 
         ctx.restore();
     }

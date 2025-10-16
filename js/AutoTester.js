@@ -2,7 +2,7 @@
  * Automated Game Testing System
  * Uses AI player to systematically test all aspects of the game
  */
-class AutoTester {
+export class AutoTester {
     constructor(game) {
         this.game = game;
         this.enabled = false;
@@ -142,7 +142,7 @@ class AutoTester {
                 type: 'level_progression',
                 level: level,
                 aiConfig: { aggressiveMode: false, presentPriority: 0.6 },
-                duration: 30000, // 30 seconds per level
+                duration: 120000, // 120 seconds (2 minutes) to allow completion
                 metrics: ['bricksDestroyed', 'accuracy', 'deaths', 'score']
             });
 
@@ -167,7 +167,7 @@ class AutoTester {
                 type: 'ai_performance',
                 level: 1,
                 aiConfig: aiConfig.config,
-                duration: 45000, // 45 seconds
+                duration: 120000, // 120 seconds to allow completion
                 metrics: ['accuracy', 'ballsSaved', 'presentsCollected', 'perfectHits']
             });
 
@@ -306,7 +306,18 @@ class AutoTester {
             const testMetrics = {
                 startTime: Date.now(),
                 initialStats: { ...this.game.aiPlayer.stats },
-                snapshots: []
+                snapshots: [],
+                levelCompleted: false,
+                completionTime: null
+            };
+
+            // Check for level completion
+            const checkLevelCompletion = () => {
+                const bricks = this.game.levelManager?.bricks;
+                if (!bricks) return false;
+
+                const remainingBricks = bricks.flat().filter(b => b && !b.destroyed).length;
+                return remainingBricks === 0;
             };
 
             // Collect metrics periodically
@@ -323,11 +334,25 @@ class AutoTester {
                     aiStats: { ...this.game.aiPlayer.stats },
                     energyStats: this.collectEnergyStats()
                 });
+
+                // Check if level completed
+                if (!testMetrics.levelCompleted && checkLevelCompletion()) {
+                    testMetrics.levelCompleted = true;
+                    testMetrics.completionTime = Date.now() - testMetrics.startTime;
+                    console.log(`✅ Level ${testConfig.level} completed in ${(testMetrics.completionTime / 1000).toFixed(1)}s`);
+
+                    // End test on completion
+                    clearInterval(metricsInterval);
+                    resolve(this.finalizeTest(testConfig, testMetrics));
+                }
             }, 1000);
 
-            // End test after duration
+            // End test after timeout (increased to allow completion)
             setTimeout(() => {
                 clearInterval(metricsInterval);
+                if (!testMetrics.levelCompleted) {
+                    console.log(`⏱️ Test timeout - level not completed`);
+                }
                 resolve(this.finalizeTest(testConfig, testMetrics));
             }, testConfig.duration);
         });
@@ -337,29 +362,34 @@ class AutoTester {
      * Reset game for test
      */
     resetGameForTest(level) {
-        // Reset game state
+        // Reset game state with defensive checks
         this.game.gameState = 'playing';
         this.game.ballLaunched = false;
-        this.game.score.score = 0;
-        this.game.lives.lives = 3;
 
-        // Reset systems
-        this.game.resetBall();
-        this.game.visualEffects.reset();
-        this.game.presentSystem.reset();
-        this.game.energySystem.reset();
-        this.game.energyAnimation.reset();
-        this.game.activeBonusUI.reset();
+        if (this.game.score) this.game.score.score = 0;
+        if (this.game.lives) this.game.lives.lives = 3;
+
+        // Reset systems with defensive checks
+        if (this.game.resetBall) this.game.resetBall();
+        if (this.game.visualEffects?.reset) this.game.visualEffects.reset();
+        if (this.game.presentSystem?.reset) this.game.presentSystem.reset();
+        if (this.game.energySystem?.reset) this.game.energySystem.reset();
+        if (this.game.energyAnimation?.reset) this.game.energyAnimation.reset();
+        if (this.game.activeBonusUI?.reset) this.game.activeBonusUI.reset();
 
         // Start at specific level
-        this.game.levelManager.startAtLevel(level);
+        if (this.game.levelManager?.startAtLevel) {
+            this.game.levelManager.startAtLevel(level);
+        } else {
+            console.warn('AutoTester: levelManager.startAtLevel is not available');
+        }
 
         // Launch ball after short delay
         setTimeout(() => {
             if (this.game.gameState === 'playing' && !this.game.ballLaunched) {
                 this.game.ballLaunched = true;
                 const ballSpeed = 4;
-                if (this.game.balls.length > 0) {
+                if (this.game.balls && this.game.balls.length > 0) {
                     this.game.balls[0].dx = ballSpeed;
                     this.game.balls[0].dy = -ballSpeed;
                 }
@@ -371,15 +401,25 @@ class AutoTester {
      * Collect game statistics
      */
     collectGameStats() {
+        // Defensive checks for all game properties
+        const brickCount = this.game.levelManager?.bricks
+            ? this.game.levelManager.bricks.flat().filter(b => b && !b.destroyed).length
+            : 0;
+
+        const presentCount = this.game.presentSystem?.presents?.length || 0;
+        const activeEffects = this.game.presentSystem?.activeEffects
+            ? { ...this.game.presentSystem.activeEffects }
+            : {};
+
         return {
-            score: this.game.score.score,
-            lives: this.game.lives.lives,
-            level: this.game.levelManager.currentLevel,
-            ballCount: this.game.balls.length,
-            ballLaunched: this.game.ballLaunched,
-            brickCount: this.game.levelManager.bricks.flat().filter(b => !b.destroyed).length,
-            presentCount: this.game.presentSystem.presents.length,
-            activeEffects: { ...this.game.presentSystem.activeEffects }
+            score: this.game.score?.score || 0,
+            lives: this.game.lives?.lives || 0,
+            level: this.game.levelManager?.currentLevel || 1,
+            ballCount: this.game.balls?.length || 0,
+            ballLaunched: this.game.ballLaunched || false,
+            brickCount: brickCount,
+            presentCount: presentCount,
+            activeEffects: activeEffects
         };
     }
 
@@ -387,12 +427,27 @@ class AutoTester {
      * Collect energy statistics
      */
     collectEnergyStats() {
+        // Defensive checks for energy system
+        if (!this.game.energySystem) {
+            console.warn('AutoTester: energySystem is undefined');
+            return {
+                currentEnergy: 0,
+                energyState: 'normal',
+                totalConsumed: 0,
+                totalRecovered: 0,
+                efficiency: 0
+            };
+        }
+
+        const totalConsumed = this.game.energySystem.totalEnergyConsumed || 0;
+        const totalRecovered = this.game.energySystem.totalEnergyRecovered || 0;
+
         return {
-            currentEnergy: this.game.energySystem.currentEnergy,
-            energyState: this.game.energySystem.energyState,
-            totalConsumed: this.game.energySystem.totalEnergyConsumed,
-            totalRecovered: this.game.energySystem.totalEnergyRecovered,
-            efficiency: this.game.energySystem.totalEnergyRecovered / Math.max(1, this.game.energySystem.totalEnergyConsumed)
+            currentEnergy: this.game.energySystem.currentEnergy || 0,
+            energyState: this.game.energySystem.energyState || 'normal',
+            totalConsumed: totalConsumed,
+            totalRecovered: totalRecovered,
+            efficiency: totalRecovered / Math.max(1, totalConsumed)
         };
     }
 
@@ -401,8 +456,25 @@ class AutoTester {
      */
     finalizeTest(testConfig, testMetrics) {
         const duration = Date.now() - testMetrics.startTime;
-        const finalStats = { ...this.game.aiPlayer.stats };
-        const initialStats = testMetrics.initialStats;
+        const finalStats = this.game.aiPlayer?.stats ? { ...this.game.aiPlayer.stats } : {};
+        const initialStats = testMetrics.initialStats || {};
+
+        // Calculate bricks destroyed with defensive checks
+        let bricksDestroyed = 0;
+        if (testMetrics.snapshots.length > 0) {
+            const firstSnapshot = testMetrics.snapshots[0]?.gameStats;
+            const lastSnapshot = testMetrics.snapshots[testMetrics.snapshots.length - 1]?.gameStats;
+            if (firstSnapshot && lastSnapshot) {
+                bricksDestroyed = (firstSnapshot.brickCount || 0) - (lastSnapshot.brickCount || 0);
+            }
+        }
+
+        // Calculate energy efficiency with defensive checks
+        let energyEfficiency = 0;
+        if (testMetrics.snapshots.length > 0) {
+            const lastSnapshot = testMetrics.snapshots[testMetrics.snapshots.length - 1];
+            energyEfficiency = lastSnapshot?.energyStats?.efficiency || 0;
+        }
 
         const result = {
             testName: testConfig.name,
@@ -411,24 +483,23 @@ class AutoTester {
             duration: duration,
             passed: true,
             issues: [],
+            levelCompleted: testMetrics.levelCompleted || false,
+            completionTime: testMetrics.completionTime || null,
             metrics: {
                 // AI Performance
-                accuracy: finalStats.accuracy,
-                ballsSaved: finalStats.ballsSaved - initialStats.ballsSaved,
-                presentsCollected: finalStats.presentsCollected - initialStats.presentsCollected,
-                perfectHits: finalStats.perfectHits - initialStats.perfectHits,
-                totalDecisions: finalStats.totalDecisions - initialStats.totalDecisions,
+                accuracy: finalStats.accuracy || 0,
+                ballsSaved: (finalStats.ballsSaved || 0) - (initialStats.ballsSaved || 0),
+                presentsCollected: (finalStats.presentsCollected || 0) - (initialStats.presentsCollected || 0),
+                perfectHits: (finalStats.perfectHits || 0) - (initialStats.perfectHits || 0),
+                totalDecisions: (finalStats.totalDecisions || 0) - (initialStats.totalDecisions || 0),
 
                 // Game Progress
-                score: this.game.score.score,
-                livesRemaining: this.game.lives.lives,
-                bricksDestroyed: testMetrics.snapshots.length > 0 ?
-                    testMetrics.snapshots[0].gameStats.brickCount -
-                    testMetrics.snapshots[testMetrics.snapshots.length - 1].gameStats.brickCount : 0,
+                score: this.game.score?.score || 0,
+                livesRemaining: this.game.lives?.lives || 0,
+                bricksDestroyed: bricksDestroyed,
 
                 // Energy Efficiency
-                energyEfficiency: testMetrics.snapshots.length > 0 ?
-                    testMetrics.snapshots[testMetrics.snapshots.length - 1].energyStats.efficiency : 0,
+                energyEfficiency: energyEfficiency,
 
                 // Performance
                 averageResponseTime: this.calculateAverageResponseTime(testMetrics.snapshots),
@@ -452,6 +523,12 @@ class AutoTester {
      */
     evaluateTestResult(result, testConfig) {
         const thresholds = this.config.performanceThresholds;
+
+        // Level progression tests must complete the level
+        if (testConfig.type === 'level_progression' && !result.levelCompleted) {
+            result.passed = false;
+            result.issues.push('Level not completed within time limit');
+        }
 
         if (result.metrics.accuracy < thresholds.minAccuracy) {
             result.passed = false;
@@ -486,18 +563,29 @@ class AutoTester {
         if (snapshots.length < 2) return 0;
 
         let totalResponseTime = 0;
-        for (let i = 1; i < snapshots.length; i++) {
-            const prevAI = snapshots[i - 1].aiStats;
-            const currAI = snapshots[i].aiStats;
-            const decisions = currAI.totalDecisions - prevAI.totalDecisions;
-            const timeDiff = snapshots[i].timestamp - snapshots[i - 1].timestamp;
+        let validPairs = 0;
 
-            if (decisions > 0) {
+        for (let i = 1; i < snapshots.length; i++) {
+            const prev = snapshots[i - 1];
+            const curr = snapshots[i];
+
+            // Defensive checks
+            if (!prev?.aiStats || !curr?.aiStats || !prev.timestamp || !curr.timestamp) {
+                continue;
+            }
+
+            const prevAI = prev.aiStats;
+            const currAI = curr.aiStats;
+            const decisions = (currAI.totalDecisions || 0) - (prevAI.totalDecisions || 0);
+            const timeDiff = curr.timestamp - prev.timestamp;
+
+            if (decisions > 0 && timeDiff > 0) {
                 totalResponseTime += timeDiff / decisions;
+                validPairs++;
             }
         }
 
-        return snapshots.length > 1 ? totalResponseTime / (snapshots.length - 1) : 0;
+        return validPairs > 0 ? totalResponseTime / validPairs : 0;
     }
 
     /**
@@ -506,14 +594,19 @@ class AutoTester {
     calculateStabilityScore(snapshots) {
         if (snapshots.length < 2) return 1.0;
 
-        let variance = 0;
-        const meanAccuracy = snapshots.reduce((sum, s) => sum + s.aiStats.accuracy, 0) / snapshots.length;
+        // Defensive checks
+        const validSnapshots = snapshots.filter(s => s?.aiStats?.accuracy !== undefined);
+        if (validSnapshots.length < 2) return 1.0;
 
-        snapshots.forEach(snapshot => {
-            variance += Math.pow(snapshot.aiStats.accuracy - meanAccuracy, 2);
+        let variance = 0;
+        const meanAccuracy = validSnapshots.reduce((sum, s) => sum + (s.aiStats.accuracy || 0), 0) / validSnapshots.length;
+
+        validSnapshots.forEach(snapshot => {
+            const accuracy = snapshot.aiStats?.accuracy || 0;
+            variance += Math.pow(accuracy - meanAccuracy, 2);
         });
 
-        variance /= snapshots.length;
+        variance /= validSnapshots.length;
         return Math.max(0, 1 - variance);
     }
 
@@ -537,6 +630,13 @@ class AutoTester {
             const status = result.passed ? '✅ PASS' : '❌ FAIL';
             console.log(`${status} | ${result.testName}`);
             console.log(`   Duration: ${(result.duration / 1000).toFixed(1)}s`);
+
+            if (result.levelCompleted) {
+                console.log(`   ✅ Level Completed in ${(result.completionTime / 1000).toFixed(1)}s`);
+            } else if (result.testType === 'level_progression') {
+                console.log(`   ❌ Level NOT Completed`);
+            }
+
             console.log(`   Accuracy: ${(result.metrics.accuracy * 100).toFixed(1)}%`);
             console.log(`   Bricks Destroyed: ${result.metrics.bricksDestroyed}`);
             console.log(`   Lives Remaining: ${result.metrics.livesRemaining}`);

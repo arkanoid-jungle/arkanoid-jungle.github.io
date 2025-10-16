@@ -35,6 +35,11 @@ export class Game {
         this.mouseMovementAmount = 0;
         this.debugMode = false; // Debug mode toggle
 
+        // Demo mode properties
+        this.demoMode = false;
+        this.demoInterval = null;
+        this.demoLevelDuration = 20000; // 20 seconds per level
+
         // Settings manager (will be injected from main.js)
         this.settingsManager = null;
         this.configManager = configManager;
@@ -301,11 +306,11 @@ export class Game {
             }
         }
 
-        // Toggle debug mode with 'D' key
-        if (event.key === 'd' || event.key === 'D') {
+        // Toggle debug mode with '`' (backtick) key
+        if (event.key === '`') {
             this.debugMode = !this.debugMode;
             if (this.debugMode) {
-                console.log('Debug mode enabled - Press D to toggle');
+                console.log('Debug mode enabled - Press ` to toggle');
                 this.energySystem.resetDebugInfo();
             }
         }
@@ -330,6 +335,16 @@ export class Game {
             } else {
                 console.log('🧪 Stopping automated testing...');
                 this.autoTester.stopTesting();
+            }
+            event.preventDefault();
+        }
+
+        // Demo mode controls
+        if (event.key === 'd' || event.key === 'D') {
+            if (!this.demoMode) {
+                this.startDemoMode();
+            } else {
+                this.stopDemoMode();
             }
             event.preventDefault();
         }
@@ -483,18 +498,14 @@ export class Game {
         const leftPressed = this.keys['ArrowLeft'] || this.keys['a'];
         const rightPressed = this.keys['ArrowRight'] || this.keys['d'];
 
-        // Only process human input if AI is not enabled
-        if (!this.aiPlayer.enabled) {
-            // Apply energy effects to paddle
+        // Let AI control paddle if enabled, otherwise use human input
+        if (this.aiPlayer.enabled) {
+            this.aiPlayer.update();
+        } else {
+            // Normal human input processing
             this.paddle.applyEnergyEffects(this.energySystem);
             this.paddle.update(leftPressed, rightPressed, this.energySystem, this.canvas.width);
-
-            // Process mouse input with wall collision awareness
             this.processMouseInput();
-        } else {
-            // AI is controlling - just apply energy effects and basic physics
-            this.paddle.applyEnergyEffects(this.energySystem);
-            this.paddle.update(false, false, this.energySystem, this.canvas.width);
         }
 
         // Comprehensive wall collision detection and response
@@ -1022,16 +1033,19 @@ export class Game {
         this.ctx.strokeText('Press A to toggle AI Player', this.canvas.width / 2, startY + instructionSpacing * 4);
         this.ctx.fillText('Press A to toggle AI Player', this.canvas.width / 2, startY + instructionSpacing * 4);
 
-        this.ctx.strokeText('Press T to run automated tests', this.canvas.width / 2, startY + instructionSpacing * 5);
-        this.ctx.fillText('Press T to run automated tests', this.canvas.width / 2, startY + instructionSpacing * 5);
+        this.ctx.strokeText('Press T for Testing Mode (completes levels)', this.canvas.width / 2, startY + instructionSpacing * 5);
+        this.ctx.fillText('Press T for Testing Mode (completes levels)', this.canvas.width / 2, startY + instructionSpacing * 5);
+
+        this.ctx.strokeText('Press D for Demo Mode (20s random levels)', this.canvas.width / 2, startY + instructionSpacing * 6);
+        this.ctx.fillText('Press D for Demo Mode (20s random levels)', this.canvas.width / 2, startY + instructionSpacing * 6);
 
         // Show debug mode instructions if enabled
         if (this.debugConfig.enabled) {
             this.ctx.fillStyle = '#FF0000';
             this.ctx.strokeText(`DEBUG MODE: Press 1-${this.debugConfig.availableLevels.length} to start at specific level`,
-                              this.canvas.width / 2, startY + instructionSpacing * 6);
+                              this.canvas.width / 2, startY + instructionSpacing * 7);
             this.ctx.fillText(`DEBUG MODE: Press 1-${this.debugConfig.availableLevels.length} to start at specific level`,
-                            this.canvas.width / 2, startY + instructionSpacing * 6);
+                            this.canvas.width / 2, startY + instructionSpacing * 7);
         }
     }
 
@@ -1104,6 +1118,74 @@ export class Game {
         this.ctx.fillStyle = '#90EE90';
         this.ctx.strokeText('Press SPACE to play again', this.canvas.width / 2, this.canvas.height / 2 + this.canvas.height * 0.044);
         this.ctx.fillText('Press SPACE to play again', this.canvas.width / 2, this.canvas.height / 2 + this.canvas.height * 0.044);
+    }
+
+    startDemoMode() {
+        console.log('🎬 Demo Mode STARTED - Random levels, 20s each');
+        this.demoMode = true;
+
+        // Enable AI
+        this.aiPlayer.toggle(true);
+
+        // Start demo loop
+        this.runDemoLevel();
+    }
+
+    runDemoLevel() {
+        if (!this.demoMode) return;
+
+        // Pick random level (1-10)
+        const randomLevel = Math.floor(Math.random() * 10) + 1;
+        console.log(`🎬 Demo: Starting Level ${randomLevel} for 20 seconds`);
+
+        // Reset and start level
+        this.gameState = 'playing';
+        this.ballLaunched = false;
+        this.score.score = 0;
+        this.lives.lives = 3;
+
+        this.resetBall();
+        this.visualEffects.reset();
+        this.presentSystem.reset();
+        this.energySystem.reset();
+        this.energyAnimation.reset();
+        this.activeBonusUI.reset();
+
+        this.levelManager.startAtLevel(randomLevel);
+
+        // Apply settings
+        if (this.settingsManager) {
+            this.settingsManager.applySettings(this);
+        }
+
+        // Start music
+        if (this.audioManager) {
+            this.audioManager.playRandomMusic();
+        }
+
+        // Add event listeners if not already added
+        this.addEventListeners();
+
+        // Schedule next level after 20 seconds
+        this.demoInterval = setTimeout(() => {
+            this.runDemoLevel();
+        }, this.demoLevelDuration);
+    }
+
+    stopDemoMode() {
+        console.log('🎬 Demo Mode STOPPED');
+        this.demoMode = false;
+
+        if (this.demoInterval) {
+            clearTimeout(this.demoInterval);
+            this.demoInterval = null;
+        }
+
+        // Disable AI
+        this.aiPlayer.toggle(false);
+
+        // Return to start screen
+        this.restart();
     }
 
     startGameLoop() {

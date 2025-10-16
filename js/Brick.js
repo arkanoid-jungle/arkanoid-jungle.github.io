@@ -82,7 +82,7 @@ export class Brick {
                 points: 125,
                 baseColor: '#228B22', // Forest Green (life)
                 special: true,
-                regenerateTime: 10000 // 10 seconds
+                regenerateTime: this.getRegenerationTime()
             },
             diamond: {
                 durability: 4,
@@ -117,6 +117,12 @@ export class Brick {
         if (this.durabilityBonus > 0) {
             this.baseColor = this.darkenColor(this.baseColor, this.durabilityBonus * 20);
         }
+    }
+
+    getRegenerationTime() {
+        // Get regeneration time from config, multiply by 3 to slow down, fallback to 30 seconds
+        const configTime = this.brickConfig?.regenerationTime || 10000;
+        return configTime * 3;
     }
 
     getRandomJungleColor(colors) {
