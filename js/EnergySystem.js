@@ -238,16 +238,39 @@ export class EnergySystem {
     consumeEnergy(deltaTime, paddleVelocity) {
         // Check for energy free effect
         if (this.game && this.game.presentSystem && this.game.presentSystem.activeEffects.energyFree.active) {
-            return; // No energy consumption
+            const energyFreeEffect = this.game.presentSystem.activeEffects.energyFree;
+
+            // Check if this is zero consumption mode
+            if (energyFreeEffect.zeroConsumption) {
+                return; // No energy consumption
+            }
         }
 
         // Calculate consumption based on movement intensity
         const movementIntensity = Math.min(Math.abs(paddleVelocity) / 8, 1); // Normalize to max speed
         let baseConsumption = this.config.baseConsumptionRate * movementIntensity;
 
-        // Check for energy boost effect (40% reduction)
+        // Check for energy free effect with reduction factor (if not zero consumption)
+        if (this.game && this.game.presentSystem && this.game.presentSystem.activeEffects.energyFree.active) {
+            const energyFreeEffect = this.game.presentSystem.activeEffects.energyFree;
+
+            // Apply consumption reduction factor if not zero consumption
+            if (!energyFreeEffect.zeroConsumption && energyFreeEffect.consumptionReductionFactor !== undefined) {
+                baseConsumption *= energyFreeEffect.consumptionReductionFactor;
+            }
+        }
+
+        // Check for energy boost effect with configurable reduction
         if (this.game && this.game.presentSystem && this.game.presentSystem.activeEffects.energyBoost.active) {
-            baseConsumption *= 0.6; // 40% reduction
+            const energyBoostEffect = this.game.presentSystem.activeEffects.energyBoost;
+
+            // Apply consumption reduction factor from bonus configuration
+            if (energyBoostEffect.consumptionReductionFactor !== undefined) {
+                baseConsumption *= energyBoostEffect.consumptionReductionFactor;
+            } else {
+                // Fallback to hardcoded reduction
+                baseConsumption *= 0.6; // 40% reduction
+            }
         }
 
         // Apply energy efficiency bonus at threshold or higher
@@ -300,6 +323,12 @@ export class EnergySystem {
 
     updateSpeedMultiplier() {
         const energyRatio = this.config.currentEnergy / this.config.maxEnergy;
+
+        // Check for energy free effect - if active, no speed penalties regardless of energy level
+        if (this.game && this.game.presentSystem && this.game.presentSystem.activeEffects.energyFree.active) {
+            this.currentSpeedMultiplier = 1.0; // Full speed during energy free bonus
+            return;
+        }
 
         if (energyRatio <= this.config.speedPenaltyThreshold) { // 30% or less
             // Apply 50% speed penalty (20% more than before)

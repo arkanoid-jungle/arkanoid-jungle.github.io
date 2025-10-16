@@ -1,74 +1,137 @@
 {
+  "_comment": "Bonus configuration with comprehensive parameters for Jungle Arkanoid",
+  "_version": "3.0.0",
+  "_description": "Configuration for all bonus types with default parameters and override support",
   "MULTI_BALL": {
     "emoji": "🎱",
-    "color": "#4A90E2",
+    "color": "#2196F3",
     "effect": "spawnBalls",
     "rarity": 0.15,
     "description": "Spawns 2 additional balls",
     "duration": 0,
-    "level": 1
+    "level": 1,
+    "bonusConfig": {
+      "ballsToSpawn": 2,
+      "spawnAngles": [45, -45],
+      "ballColors": ["#FF69B4", "#87CEEB"],
+      "inheritMainBallSpeed": true,
+      "attachToPaddleIfUnlaunched": true,
+      "attachmentPositions": [0.25, 0.75]
+    }
   },
   "EXPAND_PADDLE": {
     "emoji": "📏",
-    "color": "#7ED321",
+    "color": "#4CAF50",
     "effect": "expandPaddle",
     "rarity": 0.20,
     "description": "Increases paddle width by 40%",
     "duration": 20000,
-    "level": 1
+    "level": 1,
+    "bonusConfig": {
+      "expansionFactor": 1.4,
+      "maxExpansions": 2,
+      "maxPaddleWidth": 240,
+      "durationRefreshEnabled": true,
+      "refreshNotification": "Paddle Extended! Timer Reset!"
+    }
   },
   "SLOW_BALL": {
     "emoji": "🐌",
-    "color": "#9013FE",
+    "color": "#9C27B0",
     "effect": "slowBall",
     "rarity": 0.15,
     "description": "Reduces ball velocity by 30%",
     "duration": 15000,
-    "level": 1
+    "level": 1,
+    "bonusConfig": {
+      "speedReductionFactor": 0.7,
+      "preserveOriginalVelocity": true,
+      "velocityTrackingEnabled": true,
+      "durationRefreshEnabled": true,
+      "refreshNotification": "Slow Ball Refreshed! Timer Reset!",
+      "visualEffectParticles": true,
+      "particleCount": 6,
+      "particleOrbitRadius": 20
+    }
   },
   "POWER_SHOT": {
     "emoji": "⚡",
-    "color": "#F5A623",
+    "color": "#FF9800",
     "effect": "powerShot",
     "rarity": 0.10,
     "description": "Ball destroys bricks without bouncing",
     "duration": 0,
-    "level": 2
+    "level": 2,
+    "bonusConfig": {
+      "instantBrickDestruction": true,
+      "effectPerBall": true,
+      "resetOnCollision": true,
+      "visualEffect": "lightning"
+    }
   },
   "SHIELD": {
     "emoji": "🛡️",
-    "color": "#50E3C2",
+    "color": "#00BCD4",
     "effect": "addShield",
     "rarity": 0.20,
     "description": "Prevents ball loss for 1 collision",
     "duration": 10000,
-    "level": 1
+    "level": 1,
+    "bonusConfig": {
+      "preventBallLoss": true,
+      "resetOnCollision": true,
+      "durationRefreshEnabled": true,
+      "refreshNotification": "Shield Refreshed! Timer Reset!",
+      "collisionNotification": "Shield Protected!",
+      "visualEffect": "barrier",
+      "barrierHeight": 10,
+      "shimmerParticles": true,
+      "particleCount": 8
+    }
   },
   "BONUS_POINTS": {
     "emoji": "💎",
-    "color": "#FF6B6B",
+    "color": "#F44336",
     "effect": "addPoints",
     "rarity": 0.20,
     "description": "Instant 500 points",
     "duration": 0,
-    "level": 4
+    "level": 4,
+    "bonusConfig": {
+      "pointsAwarded": 500,
+      "scoreMultiplier": 1.0,
+      "visualEffect": "sparkle"
+    }
   },
   "ENERGY_BOOST": {
     "emoji": "🔵",
-    "color": "#4A90E2",
+    "color": "#03A9F4",
     "effect": "energyBoost",
     "rarity": 0.15,
-    "description": "Reduces energy consumption by 40%",
+    "description": "Instantly restores 50% of max energy",
     "duration": 20000,
-    "level": 1
+    "level": 1,
+    "bonusConfig": {
+      "energyRestoreType": "percentage",
+      "energyRestoreAmount": 0.5,
+      "consumptionReductionFactor": 0.6,
+      "durationBasedEffect": true,
+      "visualEffect": "energyWave"
+    }
   },
   "ENERGY_FREE": {
     "emoji": "🔋",
-    "color": "#00FF00",
+    "color": "#8BC34A",
     "effect": "energyFree",
     "rarity": 0.10,
     "description": "No energy consumption for movement",
     "duration": 15000,
-    "level": 2
+    "level": 2,
+    "bonusConfig": {
+      "zeroEnergyConsumption": true,
+      "consumptionReductionFactor": 0.0,
+      "durationBasedEffect": true,
+      "visualEffect": "greenAura"
+    }
   }
 }

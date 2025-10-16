@@ -1,4 +1,4 @@
-import { Present, PRESENT_TYPES } from './Present.js';
+import { Present, PRESENT_TYPES, loadBonusesConfig } from './Present.js';
 import { Ball } from './Ball.js';
 import { configManager } from './ConfigManager.js';
 
@@ -35,7 +35,11 @@ export class PresentSystem {
     }
 
     async initializeConfig() {
-        await this.configManager.initialize();
+        // Initialize both configuration systems
+        await Promise.all([
+            this.configManager.initialize(),
+            loadBonusesConfig()
+        ]);
         this.updateLevelConfig();
     }
 
@@ -68,19 +72,53 @@ export class PresentSystem {
         return 3 + 2 * (this.currentLevel - 1);
     }
 
-    // Get duration from configuration
+    // Get bonus configuration with proper hierarchy: level config > bonus config > hardcoded defaults
+    getBonusConfig(bonusType, parameter, defaultValue = null) {
+        // First try to get from level config overrides
+        if (this.configManager.isInitialized() && this.levelConfig) {
+            const levelOverrides = this.levelConfig.bonusOverrides;
+            if (levelOverrides && levelOverrides[bonusType] && levelOverrides[bonusType][parameter] !== undefined) {
+                return levelOverrides[bonusType][parameter];
+            }
+        }
+
+        // Then try to get from bonus configuration
+        if (PRESENT_TYPES && PRESENT_TYPES[bonusType] && PRESENT_TYPES[bonusType].bonusConfig) {
+            const bonusParams = PRESENT_TYPES[bonusType].bonusConfig[parameter];
+            if (bonusParams !== undefined) {
+                return bonusParams;
+            }
+        }
+
+        // Return default value if provided
+        if (defaultValue !== null) {
+            return defaultValue;
+        }
+
+        // Return null if not found
+        return null;
+    }
+
+    // Get duration from configuration with proper hierarchy
     getEffectDuration(effectType) {
+        // First try level config (highest priority)
         if (this.configManager.isInitialized() && this.levelConfig) {
             const effectDurations = this.levelConfig.effectDurations;
-            if (effectDurations && effectDurations[effectType]) {
+            if (effectDurations && effectDurations[effectType] !== undefined) {
                 return effectDurations[effectType];
             }
         }
 
-        // Fallback to present type duration or default
-        if (!PRESENT_TYPES || Object.keys(PRESENT_TYPES).length === 0) return 15000;
-        const presentType = Object.values(PRESENT_TYPES).find(type => type.effect === effectType);
-        return presentType && presentType.duration ? presentType.duration : 15000;
+        // Then try bonus config default
+        if (PRESENT_TYPES && Object.keys(PRESENT_TYPES).length > 0) {
+            const presentType = Object.values(PRESENT_TYPES).find(type => type.effect === effectType);
+            if (presentType && presentType.duration !== undefined) {
+                return presentType.duration;
+            }
+        }
+
+        // Fallback to default
+        return 15000;
     }
 
     // Calculate spawn probability based on level and current presents
@@ -153,19 +191,37 @@ export class PresentSystem {
     weightedRandomSelection(modifiers = {}) {
         // Apply level modifiers to base rarity
         if (!PRESENT_TYPES || Object.keys(PRESENT_TYPES).length === 0) {
+            console.warn('No present types available, falling back to BONUS_POINTS');
             return 'BONUS_POINTS'; // Safe fallback
         }
-        
+
         const adjustedTypes = {};
         Object.entries(PRESENT_TYPES).forEach(([key, config]) => {
-            adjustedTypes[key] = {
-                ...config,
-                rarity: config.rarity * (modifiers[key] || 1.0)
-            };
+            // Validate that this is a valid present configuration
+            if (config && typeof config === 'object' && config.emoji && config.effect && typeof config.rarity === 'number') {
+                adjustedTypes[key] = {
+                    ...config,
+                    rarity: config.rarity * (modifiers[key] || 1.0)
+                };
+            } else {
+                console.warn(`Skipping invalid present configuration: ${key}`, config);
+            }
         });
+
+        // Check if we have any valid present types after filtering
+        const validKeys = Object.keys(adjustedTypes);
+        if (validKeys.length === 0) {
+            console.warn('No valid present configurations found, falling back to BONUS_POINTS');
+            return 'BONUS_POINTS';
+        }
 
         // Weighted random selection logic
         const totalWeight = Object.values(adjustedTypes).reduce((sum, type) => sum + type.rarity, 0);
+        if (totalWeight <= 0) {
+            console.warn('Invalid total weight for present selection, returning first available type');
+            return validKeys[0];
+        }
+
         let random = Math.random() * totalWeight;
 
         for (const [key, type] of Object.entries(adjustedTypes)) {
@@ -173,7 +229,8 @@ export class PresentSystem {
             if (random <= 0) return key;
         }
 
-        return Object.keys(adjustedTypes)[0]; // Fallback
+        // Fallback to first valid key if random selection fails
+        return validKeys[0];
     }
 
     update(deltaTime, paddle, balls, canvas) {
@@ -283,16 +340,21 @@ export class PresentSystem {
     spawnBalls(balls) {
         if (balls.length === 0) return;
 
+        // Get configuration
+        const ballsToSpawn = this.getBonusConfig('MULTI_BALL', 'ballsToSpawn', 2);
+        const spawnAngles = this.getBonusConfig('MULTI_BALL', 'spawnAngles', [45, -45]);
+        const ballColors = this.getBonusConfig('MULTI_BALL', 'ballColors', ['#FF69B4', '#87CEEB']);
+        const inheritMainBallSpeed = this.getBonusConfig('MULTI_BALL', 'inheritMainBallSpeed', true);
+        const attachToPaddleIfUnlaunched = this.getBonusConfig('MULTI_BALL', 'attachToPaddleIfUnlaunched', true);
+        const attachmentPositions = this.getBonusConfig('MULTI_BALL', 'attachmentPositions', [0.25, 0.75]);
+
         const mainBall = balls[0];
-        
+
         // Check if main ball is launched (has velocity)
         const mainBallLaunched = mainBall.dx !== 0 || mainBall.dy !== 0;
-        
+
         if (mainBallLaunched) {
             // Normal multi-ball behavior for launched balls
-            const angle1 = Math.PI / 4; // 45 degrees
-            const angle2 = -Math.PI / 4; // -45 degrees
-
             // Calculate new ball velocities based on the original speed if slow effect is active
             let speed = Math.sqrt(mainBall.dx * mainBall.dx + mainBall.dy * mainBall.dy);
 
@@ -304,67 +366,86 @@ export class PresentSystem {
                 }
             }
 
-            // Create ball 1
-            const ball1 = new Ball(mainBall.x, mainBall.y, mainBall.radius, '#FF69B4', 120);
-            ball1.dx = Math.cos(angle1) * speed;
-            ball1.dy = Math.sin(angle1) * speed;
+            // Create balls with configured angles and colors
+            for (let i = 0; i < ballsToSpawn && i < spawnAngles.length && i < ballColors.length; i++) {
+                const angleInRadians = (spawnAngles[i] * Math.PI) / 180; // Convert degrees to radians
+                const ballColor = ballColors[i];
 
-            // Create ball 2
-            const ball2 = new Ball(mainBall.x, mainBall.y, mainBall.radius, '#87CEEB', 240);
-            ball2.dx = Math.cos(angle2) * speed;
-            ball2.dy = Math.sin(angle2) * speed;
+                const newBall = new Ball(mainBall.x, mainBall.y, mainBall.radius, ballColor, 120 + i * 120);
 
-            balls.push(ball1, ball2);
+                if (inheritMainBallSpeed) {
+                    newBall.dx = Math.cos(angleInRadians) * speed;
+                    newBall.dy = Math.sin(angleInRadians) * speed;
+                } else {
+                    // Use default speed
+                    const defaultSpeed = 5;
+                    newBall.dx = Math.cos(angleInRadians) * defaultSpeed;
+                    newBall.dy = Math.sin(angleInRadians) * defaultSpeed;
+                }
+
+                balls.push(newBall);
+            }
 
             // If slow ball effect is active, immediately apply the slow effect to the new balls
             if (this.activeEffects.slowBall.active) {
-                this.applySlowBall([ball1, ball2]);
+                const newBalls = balls.slice(-ballsToSpawn);
+                this.applySlowBall(newBalls);
             }
-        } else {
-            // Ball is not launched - attach new balls to paddle sides
+        } else if (attachToPaddleIfUnlaunched) {
+            // Ball is not launched - attach new balls to paddle positions
             const paddle = this.game.paddle;
-            
-            // Create ball 1 (left side of paddle)
-            const ball1 = new Ball(paddle.x + paddle.width * 0.25, mainBall.y, mainBall.radius, '#FF69B4', 120);
-            ball1.dx = 0;
-            ball1.dy = 0;
 
-            // Create ball 2 (right side of paddle)
-            const ball2 = new Ball(paddle.x + paddle.width * 0.75, mainBall.y, mainBall.radius, '#87CEEB', 240);
-            ball2.dx = 0;
-            ball2.dy = 0;
+            for (let i = 0; i < ballsToSpawn && i < ballColors.length && i < attachmentPositions.length; i++) {
+                const ballColor = ballColors[i];
+                const attachmentPosition = attachmentPositions[i];
 
-            balls.push(ball1, ball2);
+                const newBall = new Ball(
+                    paddle.x + paddle.width * attachmentPosition,
+                    mainBall.y,
+                    mainBall.radius,
+                    ballColor,
+                    120 + i * 120
+                );
+                newBall.dx = 0;
+                newBall.dy = 0;
+
+                balls.push(newBall);
+            }
         }
     }
 
     expandPaddle(paddle) {
-        // Max 2 expansions allowed
-        if (this.activeEffects.expandedPaddle.level >= 2) return;
+        // Get configuration
+        const maxExpansions = this.getBonusConfig('EXPAND_PADDLE', 'maxExpansions', 2);
+        const expansionFactor = this.getBonusConfig('EXPAND_PADDLE', 'expansionFactor', 1.4);
+        const maxPaddleWidth = this.getBonusConfig('EXPAND_PADDLE', 'maxPaddleWidth', 240);
+        const durationRefreshEnabled = this.getBonusConfig('EXPAND_PADDLE', 'durationRefreshEnabled', true);
+        const refreshNotification = this.getBonusConfig('EXPAND_PADDLE', 'refreshNotification', 'Paddle Extended! Timer Reset!');
 
-        // Reset duration to full 15 seconds when catching new expand paddle present
-        // This refreshes the timer even if paddle is already expanded
+        // Check max expansions limit
+        if (this.activeEffects.expandedPaddle.level >= maxExpansions) return;
+
+        // Apply expansion
         this.activeEffects.expandedPaddle.level++;
-        const expansionFactor = 1.4; // 40% increase
         const oldWidth = paddle.width;
         paddle.width *= expansionFactor;
-        paddle.width = Math.min(paddle.width, 240); // Max width limit
+        paddle.width = Math.min(paddle.width, maxPaddleWidth);
 
         // Adjust paddle position to prevent going out of bounds
         const canvasWidth = this.game.canvas.width;
         const wallThickness = canvasWidth * 0.011;
         const maxValidX = canvasWidth - wallThickness - paddle.width;
-        
+
         if (paddle.x > maxValidX) {
             paddle.x = maxValidX;
         }
 
-        // Reset duration to full time (15 seconds)
+        // Reset duration
         this.activeEffects.expandedPaddle.duration = this.getEffectDuration('expandPaddle');
 
-        // Show refresh notification if already expanded
-        if (this.activeEffects.expandedPaddle.level > 1) {
-            this.showEffectNotification('Paddle Extended! Timer Reset!', '#7ED321');
+        // Show refresh notification if already expanded and refresh is enabled
+        if (durationRefreshEnabled && this.activeEffects.expandedPaddle.level > 1) {
+            this.showEffectNotification(refreshNotification, '#7ED321');
         }
     }
 
@@ -375,39 +456,50 @@ export class PresentSystem {
     }
 
     applySlowBall(balls) {
-        // Reset duration to full 30 seconds when catching new slow ball present
-        // This refreshes the timer even if slow ball effect is already active
+        // Get configuration
+        const speedReductionFactor = this.getBonusConfig('SLOW_BALL', 'speedReductionFactor', 0.7);
+        const preserveOriginalVelocity = this.getBonusConfig('SLOW_BALL', 'preserveOriginalVelocity', true);
+        const durationRefreshEnabled = this.getBonusConfig('SLOW_BALL', 'durationRefreshEnabled', true);
+        const refreshNotification = this.getBonusConfig('SLOW_BALL', 'refreshNotification', 'Slow Ball Refreshed! Timer Reset!');
+
+        // Track if effect was already active for refresh notification
         const wasAlreadyActive = this.activeEffects.slowBall.active;
 
         this.activeEffects.slowBall.active = true;
 
-        // Store original velocities for restoration using ball IDs
-        if (!this.activeEffects.slowBall.originalVelocities) {
+        // Store original velocities for restoration using ball IDs if enabled
+        if (preserveOriginalVelocity && !this.activeEffects.slowBall.originalVelocities) {
             this.activeEffects.slowBall.originalVelocities = new Map();
         }
 
         balls.forEach(ball => {
-            // Only store original velocities and apply slow effect if we haven't done so yet
-            if (!this.activeEffects.slowBall.originalVelocities.has(ball.id)) {
-                // Store original velocity
-                this.activeEffects.slowBall.originalVelocities.set(ball.id, {
-                    dx: ball.dx,
-                    dy: ball.dy
-                });
-                
-                // Apply 30% velocity reduction
-                ball.dx = ball.dx * 0.7;
-                ball.dy = ball.dy * 0.7;
+            if (preserveOriginalVelocity) {
+                // Only store original velocities and apply slow effect if we haven't done so yet
+                if (!this.activeEffects.slowBall.originalVelocities.has(ball.id)) {
+                    // Store original velocity
+                    this.activeEffects.slowBall.originalVelocities.set(ball.id, {
+                        dx: ball.dx,
+                        dy: ball.dy
+                    });
+
+                    // Apply speed reduction
+                    ball.dx = ball.dx * speedReductionFactor;
+                    ball.dy = ball.dy * speedReductionFactor;
+                }
+                // If ball already has stored velocity, it's already slowed - don't apply again
+            } else {
+                // Always apply speed reduction if not preserving original velocity
+                ball.dx = ball.dx * speedReductionFactor;
+                ball.dy = ball.dy * speedReductionFactor;
             }
-            // If ball already has stored velocity, it's already slowed - don't apply again
         });
 
-        // Reset duration to full time (30 seconds)
+        // Reset duration
         this.activeEffects.slowBall.duration = this.getEffectDuration('slowBall');
 
-        // Show refresh notification if effect was already active
-        if (wasAlreadyActive) {
-            this.showEffectNotification('Slow Ball Refreshed! Timer Reset!', '#9013FE');
+        // Show refresh notification if effect was already active and refresh is enabled
+        if (durationRefreshEnabled && wasAlreadyActive) {
+            this.showEffectNotification(refreshNotification, '#9013FE');
         }
     }
 
@@ -455,17 +547,19 @@ export class PresentSystem {
     }
 
     addShield() {
-        // Reset duration to full 10 seconds when catching new shield present
-        // This refreshes the timer even if shield is already active
+        // Get configuration
+        const durationRefreshEnabled = this.getBonusConfig('SHIELD', 'durationRefreshEnabled', true);
+        const refreshNotification = this.getBonusConfig('SHIELD', 'refreshNotification', 'Shield Refreshed! Timer Reset!');
+
+        // Track if effect was already active for refresh notification
         const wasAlreadyActive = this.activeEffects.shield.active;
 
         this.activeEffects.shield.active = true;
-        // Reset duration to full time (10 seconds)
         this.activeEffects.shield.duration = this.getEffectDuration('addShield');
 
-        // Show refresh notification if shield was already active
-        if (wasAlreadyActive) {
-            this.showEffectNotification('Shield Refreshed! Timer Reset!', '#50E3C2');
+        // Show refresh notification if shield was already active and refresh is enabled
+        if (durationRefreshEnabled && wasAlreadyActive) {
+            this.showEffectNotification(refreshNotification, '#50E3C2');
         }
     }
 
@@ -474,33 +568,64 @@ export class PresentSystem {
     }
 
     addBonusPoints() {
-        const points = 500;
+        // Get configuration
+        const pointsAwarded = this.getBonusConfig('BONUS_POINTS', 'pointsAwarded', 500);
+        const scoreMultiplier = this.getBonusConfig('BONUS_POINTS', 'scoreMultiplier', 1.0);
+
+        const points = pointsAwarded * scoreMultiplier;
         this.game.score.addPoints(points);
         this.stats.pointsFromPresents += points;
     }
 
     addEnergyBoost() {
-        // Restore 50% of max energy immediately
+        // Get configuration
+        const energyRestoreType = this.getBonusConfig('ENERGY_BOOST', 'energyRestoreType', 'percentage');
+        const energyRestoreAmount = this.getBonusConfig('ENERGY_BOOST', 'energyRestoreAmount', 0.5);
+        const consumptionReductionFactor = this.getBonusConfig('ENERGY_BOOST', 'consumptionReductionFactor', 0.6);
+        const durationBasedEffect = this.getBonusConfig('ENERGY_BOOST', 'durationBasedEffect', true);
+
+        // Apply immediate energy restoration
         if (this.game.energySystem && this.game.energySystem.config) {
-            const maxEnergy = this.game.energySystem.config.maxEnergy;
-            const boostAmount = maxEnergy * 0.5;
+            let boostAmount;
+
+            if (energyRestoreType === 'percentage') {
+                const maxEnergy = this.game.energySystem.config.maxEnergy;
+                boostAmount = maxEnergy * energyRestoreAmount;
+            } else {
+                // Fixed amount restoration
+                boostAmount = energyRestoreAmount;
+            }
+
             this.game.energySystem.addEnergy(boostAmount);
         }
-        
-        this.activeEffects.energyBoost.active = true;
-        this.activeEffects.energyBoost.duration = this.getEffectDuration('energyBoost');
+
+        // Apply duration-based consumption reduction if enabled
+        if (durationBasedEffect) {
+            this.activeEffects.energyBoost.active = true;
+            this.activeEffects.energyBoost.consumptionReductionFactor = consumptionReductionFactor;
+            this.activeEffects.energyBoost.duration = this.getEffectDuration('energyBoost');
+        }
     }
 
     addEnergyFree() {
-        // Activate energy-free mode (no consumption for duration)
+        // Get configuration
+        const zeroEnergyConsumption = this.getBonusConfig('ENERGY_FREE', 'zeroEnergyConsumption', true);
+        const consumptionReductionFactor = this.getBonusConfig('ENERGY_FREE', 'consumptionReductionFactor', 0.0);
+
+        // Activate energy-free mode
         this.activeEffects.energyFree.active = true;
+        this.activeEffects.energyFree.zeroConsumption = zeroEnergyConsumption;
+        this.activeEffects.energyFree.consumptionReductionFactor = consumptionReductionFactor;
         this.activeEffects.energyFree.duration = this.getEffectDuration('energyFree');
     }
 
     checkShieldCollision() {
         if (this.activeEffects.shield.active) {
+            // Get configuration
+            const collisionNotification = this.getBonusConfig('SHIELD', 'collisionNotification', 'Shield Protected!');
+
             this.removeShield();
-            this.showEffectNotification('Shield Protected!', '#50E3C2');
+            this.showEffectNotification(collisionNotification, '#50E3C2');
             return true;
         }
         return false;
@@ -558,6 +683,11 @@ export class PresentSystem {
         // Draw slow ball effect
         if (this.activeEffects.slowBall.active) {
             this.drawSlowBallEffect(ctx);
+        }
+
+        // Draw energy free effect
+        if (this.activeEffects.energyFree.active) {
+            this.drawEnergyFreeEffect(ctx);
         }
     }
 
@@ -624,6 +754,55 @@ export class PresentSystem {
                 ctx.fill();
             }
         });
+
+        ctx.restore();
+    }
+
+    drawEnergyFreeEffect(ctx) {
+        ctx.save();
+
+        const paddle = this.game.paddle;
+        if (!paddle) {
+            ctx.restore();
+            return;
+        }
+
+        // Create pulsing green aura around paddle
+        const pulseIntensity = Math.sin(Date.now() * 0.004) * 0.3 + 0.7;
+        ctx.globalAlpha = 0.4 * pulseIntensity;
+
+        // Draw green energy particles around paddle
+        const particleCount = 12;
+        for (let i = 0; i < particleCount; i++) {
+            const angle = (Math.PI * 2 * i) / particleCount + Date.now() * 0.001;
+            const radius = 30 + Math.sin(Date.now() * 0.005 + i * 0.5) * 10;
+            const x = paddle.x + paddle.width / 2 + Math.cos(angle) * radius;
+            const y = paddle.y + paddle.height / 2 + Math.sin(angle) * radius;
+
+            // Create gradient for particles
+            const gradient = ctx.createRadialGradient(x, y, 0, x, y, 8);
+            gradient.addColorStop(0, 'rgba(139, 195, 74, 1.0)');  // #8BC34A - Light Green
+            gradient.addColorStop(0.5, 'rgba(139, 195, 74, 0.6)');
+            gradient.addColorStop(1, 'rgba(139, 195, 74, 0)');
+
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(x, y, 8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Draw energy free indicator text
+        ctx.globalAlpha = 0.8;
+        ctx.font = 'bold 14px Arial';
+        ctx.fillStyle = '#8BC34A';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡ ENERGY FREE ⚡', paddle.x + paddle.width / 2, paddle.y - 15);
+
+        // Draw green border around paddle
+        ctx.globalAlpha = 0.6 * pulseIntensity;
+        ctx.strokeStyle = '#8BC34A';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(paddle.x - 5, paddle.y - 5, paddle.width + 10, paddle.height + 10);
 
         ctx.restore();
     }
