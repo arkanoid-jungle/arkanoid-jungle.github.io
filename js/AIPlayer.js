@@ -2,7 +2,7 @@
  * AI Player for Arkanoid - Automatic testing and gameplay
  * Features ball prediction, paddle control, and strategic decision making
  */
-class AIPlayer {
+export class AIPlayer {
     constructor(game) {
         this.game = game;
         this.paddle = game.paddle;
@@ -11,11 +11,10 @@ class AIPlayer {
 
         // AI Configuration
         this.config = {
-            reactionTime: 50, // ms between AI decisions
             predictionDistance: 300, // pixels ahead to predict
             safetyMargin: 5, // pixels from paddle edge
-            presentPriority: 0.8, // priority for collecting presents (0-1)
-            aggressiveMode: false, // target specific bricks vs defensive play
+            presentPriority: 0.6, // priority for collecting presents (0-1)
+            aggressiveMode: true, // target specific bricks vs defensive play (changed to true)
             maxSpeed: 8, // maximum paddle movement speed
             accuracyThreshold: 0.95 // prediction accuracy threshold
         };
@@ -43,53 +42,22 @@ class AIPlayer {
      */
     toggle(enabled = null) {
         this.enabled = enabled !== null ? enabled : !this.enabled;
-        if (this.enabled) {
-            console.log('🤖 AI Player ENABLED');
-            this.startMonitoring();
-        } else {
-            console.log('👤 AI Player DISABLED - Manual control');
-            this.stopMonitoring();
-        }
+        console.log(this.enabled ? 'AI Player ENABLED' : 'AI Player DISABLED - Manual control');
         return this.enabled;
-    }
-
-    /**
-     * Start AI monitoring loop
-     */
-    startMonitoring() {
-        if (this.monitoringInterval) {
-            clearInterval(this.monitoringInterval);
-        }
-
-        this.monitoringInterval = setInterval(() => {
-            if (this.enabled && !this.game.paused && !this.game.gameOver) {
-                this.update();
-            }
-        }, this.config.reactionTime);
-    }
-
-    /**
-     * Stop AI monitoring
-     */
-    stopMonitoring() {
-        if (this.monitoringInterval) {
-            clearInterval(this.monitoringInterval);
-            this.monitoringInterval = null;
-        }
     }
 
     /**
      * Main AI update loop
      */
     update() {
-        if (!this.enabled || this.game.paused || this.game.gameOver) return;
+        if (!this.enabled || this.game.gameState !== 'playing') return;
 
         this.stats.totalDecisions++;
         const currentTime = performance.now();
 
-        // Get all balls and determine strategy
-        const balls = this.game.balls;
-        const presents = this.game.presentSystem ? this.game.presentSystem.presents : [];
+        // Get all balls and determine strategy with defensive checks
+        const balls = this.game.balls || [];
+        const presents = this.game.presentSystem?.presents || [];
 
         if (balls.length === 0) return;
 
@@ -98,6 +66,9 @@ class AIPlayer {
 
         // Calculate optimal paddle position
         const optimalPosition = this.calculateOptimalPosition(balls, presents);
+
+        // Store target for debug visualization
+        this.targetPosition = optimalPosition;
 
         // Move paddle towards optimal position
         this.movePaddle(optimalPosition);
@@ -112,12 +83,23 @@ class AIPlayer {
      * Determine current gameplay strategy
      */
     determineStrategy(balls, presents) {
+        // Defensive checks: ensure arrays exist
+        if (!Array.isArray(balls)) {
+            console.warn('AIPlayer: balls is not an array, defaulting to defensive strategy');
+            this.currentStrategy = 'defensive';
+            return;
+        }
+        if (!Array.isArray(presents)) {
+            console.warn('AIPlayer: presents is not an array, using empty array');
+            presents = [];
+        }
+
         const hasDangerousBalls = balls.some(ball =>
-            ball.y > this.game.canvas.height * 0.7 && ball.vy > 0
+            ball && ball.y > this.game.canvas.height * 0.7 && ball.dy > 0
         );
 
         const hasValuablePresents = presents.some(present =>
-            present.y > this.game.canvas.height * 0.5 &&
+            present && present.y > this.game.canvas.height * 0.5 &&
             this.getPresentPriority(present.type) > 0.7
         );
 
@@ -139,8 +121,13 @@ class AIPlayer {
         let targetX = this.paddle.x + this.paddle.width / 2;
         let highestPriority = -Infinity;
 
+        // Defensive checks
+        const safeBalls = Array.isArray(balls) ? balls : [];
+        const safePresents = Array.isArray(presents) ? presents : [];
+
         // Check ball interception positions
-        balls.forEach(ball => {
+        safeBalls.forEach(ball => {
+            if (!ball) return;
             const intersection = this.predictBallPaddleIntersection(ball);
             if (intersection) {
                 const priority = this.getBallPriority(ball);
@@ -153,7 +140,8 @@ class AIPlayer {
 
         // Check present collection opportunities
         if (this.currentStrategy === 'present_collection' || this.currentStrategy === 'balanced') {
-            presents.forEach(present => {
+            safePresents.forEach(present => {
+                if (!present) return;
                 const intersection = this.predictPresentPaddleIntersection(present);
                 if (intersection) {
                     const priority = this.getPresentPriority(present.type) * this.config.presentPriority;
@@ -164,6 +152,11 @@ class AIPlayer {
                 }
             });
         }
+
+        // CRITICAL FIX: Add strategic offset to avoid perfect centering
+        // Perfect centering causes vertical bounces - we want angled bounces to hit bricks
+        const strategicOffset = this.calculateStrategicOffset(safeBalls);
+        targetX += strategicOffset;
 
         // Apply safety margin and bounds checking
         const paddleHalfWidth = this.paddle.width / 2;
@@ -181,14 +174,14 @@ class AIPlayer {
         const paddleY = this.paddle.y;
 
         // Check if ball is moving towards paddle
-        if (ball.vy <= 0 || ball.y > paddleY) return null;
+        if (ball.dy <= 0 || ball.y > paddleY) return null;
 
         // Calculate time to reach paddle level
-        const timeToPaddle = (paddleY - ball.y) / ball.vy;
+        const timeToPaddle = (paddleY - ball.y) / ball.dy;
         if (timeToPaddle <= 0) return null;
 
         // Calculate x position at paddle level
-        let predictedX = ball.x + ball.vx * timeToPaddle;
+        let predictedX = ball.x + ball.dx * timeToPaddle;
 
         // Account for wall bounces
         let bounces = 0;
@@ -224,7 +217,7 @@ class AIPlayer {
         const paddleY = this.paddle.y;
 
         // Calculate time to reach paddle level
-        const timeToPaddle = (paddleY - present.y) / present.speed;
+        const timeToPaddle = (paddleY - present.y) / present.velocity;
         if (timeToPaddle <= 0) return null;
 
         // Presents fall straight down
@@ -245,7 +238,7 @@ class AIPlayer {
         let priority = 1.0;
 
         // Higher priority for faster balls
-        const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+        const speed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
         priority += speed / 10;
 
         // Higher priority for balls closer to paddle
@@ -287,37 +280,182 @@ class AIPlayer {
     }
 
     /**
+     * Calculate strategic offset to create angled bounces toward bricks
+     * This prevents perfect centering which causes vertical bounces
+     */
+    calculateStrategicOffset(balls) {
+        // Analyze brick field to determine where to aim
+        const brickAnalysis = this.analyzeBrickField();
+
+        // Base offset amount depends on strategy
+        let baseOffset = 0;
+        switch (this.currentStrategy) {
+            case 'defensive':
+                baseOffset = 8; // Small offset, prioritize safety
+                break;
+            case 'aggressive':
+                baseOffset = 20; // Large offset, aim aggressively at bricks
+                break;
+            case 'balanced':
+                baseOffset = 15; // Moderate offset
+                break;
+            default:
+                baseOffset = 12;
+        }
+
+        // Determine offset direction based on brick density
+        let offsetDirection = 0;
+
+        if (brickAnalysis.leftDensity > brickAnalysis.rightDensity * 1.3) {
+            // More bricks on left, aim left
+            offsetDirection = -1;
+        } else if (brickAnalysis.rightDensity > brickAnalysis.leftDensity * 1.3) {
+            // More bricks on right, aim right
+            offsetDirection = 1;
+        } else if (brickAnalysis.centerDensity < brickAnalysis.sideDensity * 0.7) {
+            // Center is sparse, aim at denser sides
+            offsetDirection = Math.random() < 0.5 ? -1 : 1;
+        } else {
+            // Roughly balanced, add slight offset to avoid perfect centering
+            // Alternate direction for variety
+            offsetDirection = (Date.now() % 2000 < 1000) ? 1 : -1;
+        }
+
+        // Reduce offset if ball is very close to paddle (emergency mode)
+        if (balls.length > 0 && balls[0]) {
+            const closestBall = balls.reduce((closest, ball) => {
+                if (!ball) return closest;
+                const dist = this.paddle.y - ball.y;
+                return (!closest || dist < (this.paddle.y - closest.y)) ? ball : closest;
+            }, null);
+
+            if (closestBall) {
+                const distanceToPaddle = this.paddle.y - closestBall.y;
+                if (distanceToPaddle < 100) {
+                    // Very close - reduce offset for safety
+                    baseOffset *= 0.5;
+                }
+            }
+        }
+
+        return baseOffset * offsetDirection;
+    }
+
+    /**
+     * Analyze brick field to determine targeting strategy
+     * Returns brick density information for strategic positioning
+     */
+    analyzeBrickField() {
+        const bricks = this.game.levelManager?.bricks || [];
+
+        if (!Array.isArray(bricks) || bricks.length === 0) {
+            return {
+                leftDensity: 0,
+                centerDensity: 0,
+                rightDensity: 0,
+                sideDensity: 0,
+                totalBricks: 0
+            };
+        }
+
+        let leftCount = 0;
+        let centerCount = 0;
+        let rightCount = 0;
+        let totalCount = 0;
+
+        const canvasWidth = this.game.canvas.width;
+        const leftBoundary = canvasWidth * 0.33;
+        const rightBoundary = canvasWidth * 0.67;
+
+        // Count bricks in each zone
+        bricks.forEach(column => {
+            if (!Array.isArray(column)) return;
+
+            column.forEach(brick => {
+                if (!brick || brick.destroyed) return;
+
+                totalCount++;
+                const brickCenterX = brick.x + brick.width / 2;
+
+                if (brickCenterX < leftBoundary) {
+                    leftCount++;
+                } else if (brickCenterX > rightBoundary) {
+                    rightCount++;
+                } else {
+                    centerCount++;
+                }
+            });
+        });
+
+        // Calculate densities (0-1 scale)
+        const leftDensity = totalCount > 0 ? leftCount / totalCount : 0;
+        const centerDensity = totalCount > 0 ? centerCount / totalCount : 0;
+        const rightDensity = totalCount > 0 ? rightCount / totalCount : 0;
+        const sideDensity = leftDensity + rightDensity;
+
+        return {
+            leftDensity,
+            centerDensity,
+            rightDensity,
+            sideDensity,
+            totalBricks: totalCount,
+            leftCount,
+            centerCount,
+            rightCount
+        };
+    }
+
+    /**
      * Move paddle towards target position
      */
     movePaddle(targetX) {
         const paddleCenter = this.paddle.x + this.paddle.width / 2;
         const distance = targetX - paddleCenter;
 
-        // Calculate movement speed
+        // CRITICAL FIX: Add dead zone to prevent infinite energy drain
+        // If paddle is close enough to target, STOP moving to allow energy recovery
+        const DEAD_ZONE = 5; // pixels - close enough threshold
+        if (Math.abs(distance) <= DEAD_ZONE) {
+            // Already at target - stop moving completely to recover energy
+            if (this.paddle.velocity !== undefined) {
+                this.paddle.velocity = 0;
+            }
+            return; // Don't move at all
+        }
+
+        // Proportional control: move slower when close to target (smooth approach)
+        // This reduces jitter and energy waste while approaching target
         let moveSpeed = Math.min(Math.abs(distance), this.config.maxSpeed);
+        const slowDownDistance = 50; // Start slowing down when within 50 pixels
+        if (Math.abs(distance) < slowDownDistance) {
+            moveSpeed *= Math.abs(distance) / slowDownDistance; // Proportional slowdown
+        }
 
         // Apply movement
-        if (Math.abs(distance) > 1) {
-            const direction = distance > 0 ? 1 : -1;
+        const direction = distance > 0 ? 1 : -1;
 
-            if (this.paddle.velocity !== undefined) {
-                this.paddle.velocity = direction * moveSpeed;
-            }
-
-            this.paddle.x += direction * moveSpeed;
-
-            // Keep paddle in bounds
-            this.paddle.x = Math.max(0, Math.min(this.game.canvas.width - this.paddle.width, this.paddle.x));
+        if (this.paddle.velocity !== undefined) {
+            this.paddle.velocity = direction * moveSpeed;
         }
+
+        this.paddle.x += direction * moveSpeed;
+
+        // Keep paddle in bounds
+        this.paddle.x = Math.max(0, Math.min(this.game.canvas.width - this.paddle.width, this.paddle.x));
     }
 
     /**
      * Update AI statistics
      */
     updateStats(balls, presents) {
+        // Defensive checks
+        const safeBalls = Array.isArray(balls) ? balls : [];
+        const safePresents = Array.isArray(presents) ? presents : [];
+
         // Track balls saved (close calls)
-        balls.forEach(ball => {
-            if (ball.y > this.paddle.y - 50 && ball.vy > 0) {
+        safeBalls.forEach(ball => {
+            if (!ball) return;
+            if (ball.y > this.paddle.y - 50 && ball.dy > 0) {
                 const intersection = this.predictBallPaddleIntersection(ball);
                 if (intersection && Math.abs(intersection.x - (this.paddle.x + this.paddle.width / 2)) < this.paddle.width / 2) {
                     this.stats.ballsSaved++;
@@ -326,7 +464,8 @@ class AIPlayer {
         });
 
         // Track presents collected
-        presents.forEach(present => {
+        safePresents.forEach(present => {
+            if (!present) return;
             if (present.y > this.paddle.y - 10 && present.y < this.paddle.y + this.paddle.height) {
                 if (present.x > this.paddle.x && present.x < this.paddle.x + this.paddle.width) {
                     this.stats.presentsCollected++;
@@ -348,8 +487,7 @@ class AIPlayer {
             enabled: this.enabled,
             strategy: this.currentStrategy,
             stats: { ...this.stats },
-            config: { ...this.config },
-            uptime: this.monitoringInterval ? Date.now() - this.startTime : 0
+            config: { ...this.config }
         };
     }
 
@@ -365,7 +503,6 @@ class AIPlayer {
             totalDecisions: 0,
             accuracy: 0
         };
-        this.startTime = Date.now();
     }
 
     /**
@@ -391,13 +528,40 @@ class AIPlayer {
     drawDebug(ctx) {
         if (!this.debugMode || !this.enabled) return;
 
-        // Draw prediction lines
         ctx.save();
+
+        // Draw brick density zones
+        const brickAnalysis = this.analyzeBrickField();
+        const canvasWidth = this.game.canvas.width;
+        const canvasHeight = this.game.canvas.height;
+        const leftBoundary = canvasWidth * 0.33;
+        const rightBoundary = canvasWidth * 0.67;
+
+        // Draw zone overlays
+        ctx.globalAlpha = 0.15;
+
+        // Left zone
+        ctx.fillStyle = `rgba(255, 0, 0, ${brickAnalysis.leftDensity})`;
+        ctx.fillRect(0, 0, leftBoundary, canvasHeight);
+
+        // Center zone
+        ctx.fillStyle = `rgba(0, 255, 0, ${brickAnalysis.centerDensity})`;
+        ctx.fillRect(leftBoundary, 0, rightBoundary - leftBoundary, canvasHeight);
+
+        // Right zone
+        ctx.fillStyle = `rgba(0, 0, 255, ${brickAnalysis.rightDensity})`;
+        ctx.fillRect(rightBoundary, 0, canvasWidth - rightBoundary, canvasHeight);
+
+        ctx.globalAlpha = 1.0;
+
+        // Draw prediction lines
         ctx.strokeStyle = 'rgba(255, 255, 0, 0.5)';
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 5]);
 
-        this.game.balls.forEach(ball => {
+        const safeBalls = this.game.balls || [];
+        safeBalls.forEach(ball => {
+            if (!ball) return;
             const intersection = this.predictBallPaddleIntersection(ball);
             if (intersection) {
                 ctx.beginPath();
@@ -405,7 +569,7 @@ class AIPlayer {
                 ctx.lineTo(intersection.x, this.paddle.y);
                 ctx.stroke();
 
-                // Draw intersection point
+                // Draw intersection point (predicted)
                 ctx.fillStyle = 'yellow';
                 ctx.beginPath();
                 ctx.arc(intersection.x, this.paddle.y, 5, 0, Math.PI * 2);
@@ -413,21 +577,38 @@ class AIPlayer {
             }
         });
 
-        // Draw target position
+        // Draw target position (with strategic offset applied)
         if (this.targetPosition !== null) {
             ctx.strokeStyle = 'rgba(0, 255, 0, 0.8)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([]);
             ctx.beginPath();
             ctx.moveTo(this.targetPosition, this.paddle.y - 10);
             ctx.lineTo(this.targetPosition, this.paddle.y + this.paddle.height + 10);
             ctx.stroke();
         }
 
-        // Draw AI status
+        // Draw AI status with brick analysis
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(5, 5, 280, 140);
+
         ctx.fillStyle = 'white';
         ctx.font = '14px Arial';
-        ctx.fillText(`AI: ${this.currentStrategy}`, 10, 30);
-        ctx.fillText(`Accuracy: ${(this.stats.accuracy * 100).toFixed(1)}%`, 10, 50);
-        ctx.fillText(`Balls Saved: ${this.stats.ballsSaved}`, 10, 70);
+        ctx.textAlign = 'left';
+        ctx.fillText(`AI Strategy: ${this.currentStrategy}`, 10, 25);
+        ctx.fillText(`Mode: ${this.config.aggressiveMode ? 'Aggressive' : 'Defensive'}`, 10, 45);
+        ctx.fillText(`Balls Saved: ${this.stats.ballsSaved}`, 10, 65);
+
+        // Brick density info
+        ctx.fillStyle = '#FFD700';
+        ctx.fillText(`Brick Analysis:`, 10, 90);
+        ctx.fillStyle = '#FF6666';
+        ctx.fillText(`  Left: ${brickAnalysis.leftCount} (${(brickAnalysis.leftDensity * 100).toFixed(0)}%)`, 10, 105);
+        ctx.fillStyle = '#66FF66';
+        ctx.fillText(`  Center: ${brickAnalysis.centerCount} (${(brickAnalysis.centerDensity * 100).toFixed(0)}%)`, 10, 120);
+        ctx.fillStyle = '#6666FF';
+        ctx.fillText(`  Right: ${brickAnalysis.rightCount} (${(brickAnalysis.rightDensity * 100).toFixed(0)}%)`, 10, 135);
 
         ctx.restore();
     }
@@ -436,7 +617,6 @@ class AIPlayer {
      * Destroy AI player
      */
     destroy() {
-        this.stopMonitoring();
         this.enabled = false;
         this.predictionCache.clear();
         this.predictionHistory = [];
