@@ -13,6 +13,8 @@ import { SettingsManager } from './SettingsManager.js';
 import { AudioManager } from './AudioManager.js';
 import { ActiveBonusUI } from './ActiveBonusUI.js';
 import { configManager } from './ConfigManager.js';
+import { AIPlayer } from './AIPlayer.js';
+import { AutoTester } from './AutoTester.js';
 
 export class Game {
     constructor() {
@@ -69,6 +71,12 @@ export class Game {
         this.energyBar = new EnergyBar(20, 60, 150, 20);
         this.energyAnimation = new EnergyAnimation();
         this.energySystemInitialized = false;
+
+        // AI Player system
+        this.aiPlayer = new AIPlayer(this);
+
+        // Auto testing system
+        this.autoTester = new AutoTester(this);
 
         // Game state and scoring
         this.score = new Score(0, 50, 20, this.canvas.width, this.canvas.height);
@@ -301,6 +309,68 @@ export class Game {
                 this.energySystem.resetDebugInfo();
             }
         }
+
+        // AI Player controls
+        if (event.key === 'a' || event.key === 'A') {
+            this.aiPlayer.toggle();
+            event.preventDefault();
+        }
+
+        // AI debug mode toggle
+        if (event.key === 'i' || event.key === 'I') {
+            this.aiPlayer.toggleDebug();
+            event.preventDefault();
+        }
+
+        // Auto-testing controls
+        if (event.key === 't' || event.key === 'T') {
+            if (!this.autoTester.enabled) {
+                console.log('🧪 Starting automated testing...');
+                this.autoTester.startTesting();
+            } else {
+                console.log('🧪 Stopping automated testing...');
+                this.autoTester.stopTesting();
+            }
+            event.preventDefault();
+        }
+
+        // Export test results
+        if (event.key === 'e' || event.key === 'E') {
+            if (this.autoTester.testResults.length > 0) {
+                this.autoTester.exportResults();
+            } else {
+                console.log('🧪 No test results to export. Run tests first with T key.');
+            }
+            event.preventDefault();
+        }
+
+        // AI configuration shortcuts
+        if (event.key >= '1' && event.key <= '5') {
+            const aiMode = parseInt(event.key);
+            switch(aiMode) {
+                case 1:
+                    this.aiPlayer.setConfig({ aggressiveMode: false, presentPriority: 0.3 });
+                    console.log('🤖 AI Mode: Defensive');
+                    break;
+                case 2:
+                    this.aiPlayer.setConfig({ aggressiveMode: false, presentPriority: 0.8 });
+                    console.log('🤖 AI Mode: Present Collector');
+                    break;
+                case 3:
+                    this.aiPlayer.setConfig({ aggressiveMode: true, presentPriority: 0.5 });
+                    console.log('🤖 AI Mode: Aggressive');
+                    break;
+                case 4:
+                    this.aiPlayer.setConfig({ aggressiveMode: false, presentPriority: 0.9, maxSpeed: 12 });
+                    console.log('🤖 AI Mode: Speed Mode');
+                    break;
+                case 5:
+                    this.aiPlayer.setConfig({ aggressiveMode: false, presentPriority: 0.5, maxSpeed: 4 });
+                    console.log('🤖 AI Mode: Cautious');
+                    break;
+            }
+            event.preventDefault();
+        }
     }
 
     handleKeyUp(event) {
@@ -413,12 +483,19 @@ export class Game {
         const leftPressed = this.keys['ArrowLeft'] || this.keys['a'];
         const rightPressed = this.keys['ArrowRight'] || this.keys['d'];
 
-        // Apply energy effects to paddle
-        this.paddle.applyEnergyEffects(this.energySystem);
-        this.paddle.update(leftPressed, rightPressed, this.energySystem, this.canvas.width);
+        // Only process human input if AI is not enabled
+        if (!this.aiPlayer.enabled) {
+            // Apply energy effects to paddle
+            this.paddle.applyEnergyEffects(this.energySystem);
+            this.paddle.update(leftPressed, rightPressed, this.energySystem, this.canvas.width);
 
-        // Process mouse input with wall collision awareness
-        this.processMouseInput();
+            // Process mouse input with wall collision awareness
+            this.processMouseInput();
+        } else {
+            // AI is controlling - just apply energy effects and basic physics
+            this.paddle.applyEnergyEffects(this.energySystem);
+            this.paddle.update(false, false, this.energySystem, this.canvas.width);
+        }
 
         // Comprehensive wall collision detection and response
         const wallCollisionState = this.handleWallCollisions();
@@ -736,6 +813,9 @@ export class Game {
             // Draw active bonus UI
             this.activeBonusUI.render();
 
+            // Draw AI debug information (if enabled)
+            this.aiPlayer.drawDebug(this.ctx);
+
             // Draw debug information (if enabled)
             this.drawDebugInfo();
 
@@ -900,6 +980,7 @@ export class Game {
         this.energySystem.reset();
         this.energyAnimation.reset();
         this.activeBonusUI.reset();
+        this.aiPlayer.resetStats();
     }
 
     showStartScreen() {
@@ -938,13 +1019,19 @@ export class Game {
         this.ctx.strokeText('Press S for Settings', this.canvas.width / 2, startY + instructionSpacing * 3);
         this.ctx.fillText('Press S for Settings', this.canvas.width / 2, startY + instructionSpacing * 3);
 
+        this.ctx.strokeText('Press A to toggle AI Player', this.canvas.width / 2, startY + instructionSpacing * 4);
+        this.ctx.fillText('Press A to toggle AI Player', this.canvas.width / 2, startY + instructionSpacing * 4);
+
+        this.ctx.strokeText('Press T to run automated tests', this.canvas.width / 2, startY + instructionSpacing * 5);
+        this.ctx.fillText('Press T to run automated tests', this.canvas.width / 2, startY + instructionSpacing * 5);
+
         // Show debug mode instructions if enabled
         if (this.debugConfig.enabled) {
             this.ctx.fillStyle = '#FF0000';
             this.ctx.strokeText(`DEBUG MODE: Press 1-${this.debugConfig.availableLevels.length} to start at specific level`,
-                              this.canvas.width / 2, startY + instructionSpacing * 4);
+                              this.canvas.width / 2, startY + instructionSpacing * 6);
             this.ctx.fillText(`DEBUG MODE: Press 1-${this.debugConfig.availableLevels.length} to start at specific level`,
-                            this.canvas.width / 2, startY + instructionSpacing * 4);
+                            this.canvas.width / 2, startY + instructionSpacing * 6);
         }
     }
 
