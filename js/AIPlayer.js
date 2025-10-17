@@ -13,11 +13,11 @@ export class AIPlayer {
         this.config = {
             predictionDistance: 300, // pixels ahead to predict
             safetyMargin: 5, // pixels from paddle edge
-            presentPriority: 2.5, // priority for collecting presents - INCREASED for aggressive present collection
-            aggressiveMode: true, // target specific bricks vs defensive play (changed to true)
-            maxSpeed: 10, // maximum paddle movement speed - INCREASED for better present catching
+            presentPriority: 1.8, // Reduced from 2.5 - still important but not overwhelming
+            aggressiveMode: true, // target specific bricks vs defensive play
+            maxSpeed: 10, // maximum paddle movement speed
             accuracyThreshold: 0.95, // prediction accuracy threshold
-            ballPresentPriorityRatio: 0.5 // Presents are now MUCH MORE important than balls! (reduced from 0.8 to 0.5)
+            ballPresentPriorityRatio: 0.7 // Increased from 0.5 - balls get more priority for better brick targeting
         };
 
         // State tracking
@@ -321,27 +321,53 @@ export class AIPlayer {
             presents = [];
         }
 
-        // Much less conservative dangerous ball detection
+        // Check for immediate danger
         const hasDangerousBalls = balls.some(ball =>
-            ball && ball.y > this.game.canvas.height * 0.85 && ball.dy > 5.0 // Much stricter criteria
+            ball && ball.y > this.game.canvas.height * 0.85 && ball.dy > 5.0
         );
 
-        // More generous present detection - consider almost all presents valuable
-        const hasValuablePresents = presents.some(present =>
-            present && present.y > this.game.canvas.height * 0.2 && // Much higher threshold - consider presents much higher up
-            this.getPresentPriority(present.type) > 0.5  // Reasonable threshold but with increased priorities
-        );
+        // Check for valuable presents that are safe to collect
+        const hasSafeValuablePresents = presents.some(present => {
+            if (!present || present.y < this.game.canvas.height * 0.3) return false;
+            const priority = this.getPresentPriority(present.type);
+            const isSafe = this.isSafeToCollectPresent(present, balls);
+            return priority > 0.8 && isSafe;
+        });
 
-        // Priority order: presents > aggressive > balanced > defensive
-        if (hasValuablePresents && this.config.presentPriority > 0.8) {
-            this.currentStrategy = 'present_collection';
-        } else if (this.config.aggressiveMode && balls.length === 1) {
-            this.currentStrategy = 'aggressive';
-        } else if (!hasDangerousBalls) {
-            this.currentStrategy = 'balanced';
-        } else {
+        // Check if we have good brick targeting opportunities
+        const hasGoodBrickTargets = this.hasGoodBrickTargets(balls);
+
+        // Strategy priority: safety > valuable presents > brick targeting > defensive
+        if (hasDangerousBalls) {
             this.currentStrategy = 'defensive';
+        } else if (hasSafeValuablePresents) {
+            this.currentStrategy = 'present_collection';
+        } else if (hasGoodBrickTargets && this.config.aggressiveMode) {
+            this.currentStrategy = 'aggressive';
+        } else {
+            this.currentStrategy = 'balanced';
         }
+    }
+
+    /**
+     * Check if there are good brick targeting opportunities
+     */
+    hasGoodBrickTargets(balls) {
+        if (!balls || balls.length === 0) return false;
+
+        // Find the best targetable brick for any ball
+        for (const ball of balls) {
+            if (!ball) continue;
+            
+            const targetBrick = this.selectTargetBrick(ball);
+            if (targetBrick) {
+                const score = this.scoreBrick(targetBrick, ball);
+                if (score > 0.4) { // Threshold for "good" target
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -391,50 +417,42 @@ export class AIPlayer {
             }
         });
 
-        // Choose highest priority target, with balls getting preference due to boosted priority
+        // Choose highest priority target
         let bestTarget = null;
         let maxPriority = -Infinity;
 
-        // Check ball targets first (they have boosted priority)
+        // In aggressive mode, boost ball targeting priority for brick destruction
+        const aggressiveBoost = this.currentStrategy === 'aggressive' ? 1.5 : 1.0;
+
+        // Check ball targets with potential aggressive boost
         ballTargets.forEach(ballTarget => {
-            if (ballTarget.priority > maxPriority) {
-                maxPriority = ballTarget.priority;
+            const adjustedPriority = ballTarget.priority * aggressiveBoost;
+            if (adjustedPriority > maxPriority) {
+                maxPriority = adjustedPriority;
                 bestTarget = ballTarget;
                 isTargetingBall = true;
             }
         });
 
-        // Consider presents even with balls around, but with modified priority
+        // Consider presents, but with reduced priority in aggressive mode
         if (presentTargets.length > 0) {
+            const presentPenalty = this.currentStrategy === 'aggressive' ? 0.7 : 1.0;
+            
             presentTargets.forEach(presentTarget => {
-                // Enhanced safety check: check if it's safe to collect this present
                 const isSafeToCollect = this.isSafeToCollectPresent(presentTarget.present, safeBalls);
-
-                // Predictive bonus catching: check if any balls will be near this present soon
                 const willBallBeNearPresent = this.predictBallNearPresent(presentTarget.present, safeBalls);
 
-                // Boost present priority if ball will be nearby (synergy opportunity)
-                let adjustedPriority = presentTarget.priority;
-                if (willBallBeNearPresent) {
-                    adjustedPriority *= 2.2; // Increased boost for synergy
+                let adjustedPriority = presentTarget.priority * presentPenalty;
+                if (willBallBeNearPresent) adjustedPriority *= 2.0;
+                if (isSafeToCollect) adjustedPriority *= 1.3;
+                if (!isSafeToCollect && this.getPresentPriority(presentTarget.present.type) > 0.8) {
+                    adjustedPriority *= 0.6;
                 }
 
-                // Additional safety boost for presents that are safe to collect
-                if (isSafeToCollect) {
-                    adjustedPriority *= 1.5; // Increased safety boost
-                }
-
-                // Even if not perfectly safe, still consider high-value presents
-                const presentValue = this.getPresentPriority(presentTarget.present.type);
-                if (!isSafeToCollect && presentValue > 0.8) {
-                    adjustedPriority *= 0.7; // Reduce priority but don't eliminate
-                }
-
-                // Compare with current best target
                 if (adjustedPriority > maxPriority) {
                     maxPriority = adjustedPriority;
                     bestTarget = presentTarget;
-                    bestTarget.adjustedPriority = adjustedPriority; // Store for debugging
+                    bestTarget.adjustedPriority = adjustedPriority;
                     bestTarget.isSafeToCollect = isSafeToCollect;
                     isTargetingBall = false;
                 }
@@ -448,12 +466,27 @@ export class AIPlayer {
             if (isTargetingBall && bestTarget.ball) {
                 ballToTarget = bestTarget.ball;
                 targetBrick = this.selectTargetBrick(bestTarget.ball);
+                
+                // Debug: Log brick targeting
+                if (targetBrick && this.debugMode) {
+                    console.log(`🎯 AI targeting brick at (${Math.round(targetBrick.x)}, ${Math.round(targetBrick.y)})`);
+                }
             }
         }
 
-        // If we have a target brick and ball, calculate paddle position to hit it
-        if (targetBrick && ballToTarget && this.config.aggressiveMode) {
-            targetX = this.calculatePaddlePositionToHitBrick(ballToTarget, targetBrick, targetX);
+        // ALWAYS try to hit bricks when we have a good target, regardless of mode
+        if (targetBrick && ballToTarget) {
+            const brickTargetX = this.calculatePaddlePositionToHitBrick(ballToTarget, targetBrick, targetX);
+            
+            // Only use brick targeting if it's reasonable (not too far from defensive position)
+            const maxOffset = this.paddle.width * 1.5;
+            if (Math.abs(brickTargetX - targetX) < maxOffset) {
+                targetX = brickTargetX;
+                
+                if (this.debugMode) {
+                    console.log(`🎯 Adjusted paddle position for brick targeting: ${Math.round(targetX)}`);
+                }
+            }
         }
 
         // Apply safety margin and bounds checking
@@ -703,26 +736,216 @@ export class AIPlayer {
      * Higher scores indicate better targets
      */
     scoreBrick(brick, ball) {
-        // Calculate brick center
         const brickCenterX = brick.x + brick.width / 2;
         const brickCenterY = brick.y + brick.height / 2;
 
-        // Factor 1: Vertical priority (lower bricks are higher priority)
+        // Simple scoring: prefer lower bricks that are reachable
         const verticalPriority = (this.game.canvas.height - brickCenterY) / this.game.canvas.height;
-
-        // Factor 2: Reachability (can we angle to hit it?)
-        const horizontalDistance = Math.abs(brickCenterX - ball.x);
-        const verticalDistance = Math.abs(brickCenterY - ball.y);
-        const reachability = verticalDistance > 0 ? 1 / (1 + horizontalDistance / verticalDistance) : 0.5;
-
-        // Factor 3: Brick value (special bricks worth more)
+        
+        // Distance factor
+        const distance = Math.abs(brickCenterX - ball.x);
+        const distanceFactor = 1 - Math.min(distance / this.game.canvas.width, 1);
+        
+        // Brick value
         let brickValue = 1.0;
-        if (brick.durability > 1) brickValue = 1.5; // Metal/gold bricks
-        if (brick.type === 'explosive') brickValue = 2.0; // High value
-        if (brick.type === 'diamond') brickValue = 3.0; // Highest value
+        if (brick.durability > 1) brickValue = 1.5;
+        if (brick.type === 'explosive') brickValue = 2.0;
+        
+        return verticalPriority * 0.5 + distanceFactor * 0.3 + brickValue * 0.2;
+    }
 
-        // Combine factors with weights
-        return verticalPriority * 0.4 + reachability * 0.4 + brickValue * 0.2;
+    /**
+     * Calculate how accessible a brick is from current ball position
+     */
+    calculateBrickAccessibility(brick, ball) {
+        const brickCenterX = brick.x + brick.width / 2;
+        const brickCenterY = brick.y + brick.height / 2;
+
+        // Calculate required angle to hit brick
+        const deltaX = brickCenterX - ball.x;
+        const deltaY = brickCenterY - ball.y;
+        const requiredAngle = Math.atan2(Math.abs(deltaX), Math.abs(deltaY));
+
+        // Maximum reasonable angle (45 degrees)
+        const maxAngle = Math.PI / 4;
+        if (requiredAngle > maxAngle) return 0;
+
+        // Check if there are blocking bricks in the path
+        const pathClear = this.isPathToBrickClear(ball, brick);
+        if (!pathClear) return 0.2; // Heavily penalize blocked paths
+
+        // Distance factor - closer bricks are more accessible
+        const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+        const maxDistance = Math.sqrt(this.game.canvas.width * this.game.canvas.width + this.game.canvas.height * this.game.canvas.height);
+        const distanceFactor = 1 - (distance / maxDistance);
+
+        // Angle factor - smaller angles are better
+        const angleFactor = 1 - (requiredAngle / maxAngle);
+
+        return (distanceFactor * 0.4 + angleFactor * 0.6) * (pathClear ? 1.0 : 0.3);
+    }
+
+    /**
+     * Calculate strategic value of targeting a specific brick
+     */
+    calculateStrategicValue(brick) {
+        const bricks = this.game.levelManager?.bricks || [];
+        let value = 0;
+
+        // Higher value for bottom row bricks
+        const brickRow = this.getBrickRow(brick, bricks);
+        const totalRows = this.getTotalRows(bricks);
+        if (totalRows > 0) {
+            value += (brickRow / totalRows) * 0.5; // Bottom rows get higher scores
+        }
+
+        // Higher value for isolated bricks (easier to clear areas)
+        const neighborCount = this.countNeighboringBricks(brick, bricks);
+        value += (4 - Math.min(neighborCount, 4)) / 4 * 0.3; // Fewer neighbors = higher value
+
+        // Higher value for bricks that would open up access to more bricks
+        const accessibilityBonus = this.calculateAccessibilityBonus(brick, bricks);
+        value += accessibilityBonus * 0.2;
+
+        return Math.min(value, 1.0);
+    }
+
+    /**
+     * Check if path from ball to brick is clear of other bricks
+     */
+    isPathToBrickClear(ball, targetBrick) {
+        const bricks = this.game.levelManager?.bricks || [];
+        const brickCenterX = targetBrick.x + targetBrick.width / 2;
+        const brickCenterY = targetBrick.y + targetBrick.height / 2;
+
+        // Simple line-of-sight check
+        const steps = 20;
+        for (let i = 1; i < steps; i++) {
+            const t = i / steps;
+            const checkX = ball.x + (brickCenterX - ball.x) * t;
+            const checkY = ball.y + (brickCenterY - ball.y) * t;
+
+            // Check if this point intersects with any other brick
+            for (const column of bricks) {
+                if (!Array.isArray(column)) continue;
+                for (const brick of column) {
+                    if (!brick || brick.destroyed || brick === targetBrick) continue;
+                    
+                    if (checkX >= brick.x && checkX <= brick.x + brick.width &&
+                        checkY >= brick.y && checkY <= brick.y + brick.height) {
+                        return false; // Path blocked
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Get the row index of a brick (0 = top row)
+     */
+    getBrickRow(targetBrick, bricks) {
+        const rows = new Set();
+        for (const column of bricks) {
+            if (!Array.isArray(column)) continue;
+            for (const brick of column) {
+                if (!brick || brick.destroyed) continue;
+                rows.add(Math.floor(brick.y / 30)); // Assuming ~30px brick height
+            }
+        }
+        const sortedRows = Array.from(rows).sort((a, b) => a - b);
+        const targetRow = Math.floor(targetBrick.y / 30);
+        return sortedRows.indexOf(targetRow);
+    }
+
+    /**
+     * Get total number of brick rows
+     */
+    getTotalRows(bricks) {
+        const rows = new Set();
+        for (const column of bricks) {
+            if (!Array.isArray(column)) continue;
+            for (const brick of column) {
+                if (!brick || brick.destroyed) continue;
+                rows.add(Math.floor(brick.y / 30));
+            }
+        }
+        return rows.size;
+    }
+
+    /**
+     * Count neighboring bricks (for isolation calculation)
+     */
+    countNeighboringBricks(targetBrick, bricks) {
+        let count = 0;
+        const margin = 5; // Pixels of margin for neighbor detection
+
+        for (const column of bricks) {
+            if (!Array.isArray(column)) continue;
+            for (const brick of column) {
+                if (!brick || brick.destroyed || brick === targetBrick) continue;
+
+                // Check if bricks are adjacent
+                const horizontalOverlap = !(brick.x > targetBrick.x + targetBrick.width + margin || 
+                                          targetBrick.x > brick.x + brick.width + margin);
+                const verticalOverlap = !(brick.y > targetBrick.y + targetBrick.height + margin || 
+                                        targetBrick.y > brick.y + brick.height + margin);
+
+                if (horizontalOverlap && verticalOverlap) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Calculate bonus for bricks that would open access to more bricks
+     */
+    calculateAccessibilityBonus(targetBrick, bricks) {
+        // Count how many bricks would become more accessible if this brick is removed
+        let bonus = 0;
+        
+        for (const column of bricks) {
+            if (!Array.isArray(column)) continue;
+            for (const brick of column) {
+                if (!brick || brick.destroyed || brick === targetBrick) continue;
+
+                // Check if removing targetBrick would make this brick more accessible
+                const currentlyBlocked = !this.isPathToBrickClear({x: this.game.canvas.width/2, y: this.game.canvas.height}, brick);
+                
+                if (currentlyBlocked) {
+                    // Temporarily "remove" target brick and check again
+                    const wasBlocking = this.wouldBrickBlock(targetBrick, {x: this.game.canvas.width/2, y: this.game.canvas.height}, brick);
+                    if (wasBlocking) {
+                        bonus += 0.1; // Small bonus for each brick that would become accessible
+                    }
+                }
+            }
+        }
+
+        return Math.min(bonus, 0.5); // Cap the bonus
+    }
+
+    /**
+     * Check if one brick would block the path to another
+     */
+    wouldBrickBlock(blockingBrick, fromPoint, toBrick) {
+        const toBrickCenterX = toBrick.x + toBrick.width / 2;
+        const toBrickCenterY = toBrick.y + toBrick.height / 2;
+
+        const steps = 10;
+        for (let i = 1; i < steps; i++) {
+            const t = i / steps;
+            const checkX = fromPoint.x + (toBrickCenterX - fromPoint.x) * t;
+            const checkY = fromPoint.y + (toBrickCenterY - fromPoint.y) * t;
+
+            if (checkX >= blockingBrick.x && checkX <= blockingBrick.x + blockingBrick.width &&
+                checkY >= blockingBrick.y && checkY <= blockingBrick.y + blockingBrick.height) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -730,29 +953,17 @@ export class AIPlayer {
      * Uses physics to determine where ball should hit paddle to create the right bounce angle
      */
     calculatePaddlePositionToHitBrick(ball, brick, ballIntersectionX) {
-        if (!brick) return ballIntersectionX; // Fallback to defensive position
+        if (!brick) return ballIntersectionX;
 
-        // Calculate brick center
         const brickCenterX = brick.x + brick.width / 2;
-        const brickCenterY = brick.y + brick.height / 2;
-
-        // Calculate desired horizontal direction to hit brick
-        const ballToBrickX = brickCenterX - ballIntersectionX;
-
-        // Determine paddle hit position to create that angle
-        // Paddle hit position ranges from -1 (left edge) to +1 (right edge)
-        // We want to position paddle so ball hits at appropriate spot
-
-        // If brick is to the left, we want ball to hit paddle's right side (to bounce left)
-        // If brick is to the right, we want ball to hit paddle's left side (to bounce right)
-
-        const desiredHitPosition = -Math.sign(ballToBrickX) * 0.6; // -0.6 to 0.6 range
-
-        // Calculate paddle center position needed to achieve this hit
-        const paddleHalfWidth = this.paddle.width / 2;
-        const paddleCenterX = ballIntersectionX - (desiredHitPosition * paddleHalfWidth);
-
-        return paddleCenterX;
+        
+        // Simple approach: position paddle to create angle toward brick
+        const ballToBrickDirection = brickCenterX - ballIntersectionX;
+        
+        // Move paddle in opposite direction to create the desired bounce
+        const offset = Math.sign(ballToBrickDirection) * this.paddle.width * 0.3;
+        
+        return ballIntersectionX - offset;
     }
 
     /**
