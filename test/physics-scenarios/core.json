@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "name": "ball bounces off left wall",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 18, "y": 400, "radius": 10, "dx": -12, "dy": 0 },
+        "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
+        "bricks": []
+      },
+      "expect": [
+        { "path": "ball.dx", "op": ">", "value": 0 },
+        { "path": "ball.x", "op": ">=", "value": 19.9 },
+        { "path": "lifeLost", "op": "==", "value": false }
+      ]
+    },
+    {
+      "name": "ball bounces off top wall",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 450, "y": 38, "radius": 10, "dx": 0, "dy": -12 },
+        "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
+        "bricks": []
+      },
+      "expect": [
+        { "path": "ball.dy", "op": ">", "value": 0 },
+        { "path": "ball.y", "op": "approx", "value": 39.7, "tolerance": 0.0001 }
+      ]
+    },
+    {
+      "name": "center paddle hit sends ball upward",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 408.5, "y": 820, "radius": 10, "dx": 0, "dy": 12 },
+        "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
+        "bricks": []
+      },
+      "expect": [
+        { "path": "ball.dy", "op": "<", "value": 0 },
+        { "path": "ball.dx", "op": "approx", "value": 0, "tolerance": 0.0001 },
+        { "path": "lifeLost", "op": "==", "value": false }
+      ]
+    },
+    {
+      "name": "top brick hit destroys brick and flips vertical velocity",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 437.5, "y": 180, "radius": 10, "dx": 0, "dy": 12 },
+        "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
+        "bricks": [
+          { "x": 400, "y": 200, "width": 75, "height": 25, "type": "standard" }
+        ]
+      },
+      "expect": [
+        { "path": "ball.dy", "op": "<", "value": 0 },
+        { "path": "ball.y", "op": "<=", "value": 190 },
+        { "path": "bricks[0].destroyed", "op": "==", "value": true },
+        { "path": "events.destroyedBricks", "op": "==", "value": 1 }
+      ]
+    },
+    {
+      "name": "power shot destroys brick without bouncing",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 437.5, "y": 180, "radius": 10, "dx": 0, "dy": 12, "powerShot": true },
+        "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
+        "bricks": [
+          { "x": 400, "y": 200, "width": 75, "height": 25, "type": "standard" }
+        ]
+      },
+      "expect": [
+        { "path": "ball.dy", "op": "==", "value": 12 },
+        { "path": "ball.powerShot", "op": "==", "value": false },
+        { "path": "bricks[0].destroyed", "op": "==", "value": true },
+        { "path": "events.destroyedBricks", "op": "==", "value": 1 }
+      ]
+    },
+    {
+      "name": "shield bounces ball before bottom loss",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 450, "y": 870, "radius": 10, "dx": 0, "dy": 25 },
+        "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
+        "activeEffects": {
+          "shield": { "active": true, "duration": 5000 }
+        },
+        "bricks": []
+      },
+      "expect": [
+        { "path": "ball.dy", "op": "<", "value": 0 },
+        { "path": "events.shieldHits", "op": "==", "value": 1 },
+        { "path": "lifeLost", "op": "==", "value": false }
+      ]
+    },
+    {
+      "name": "ball below bottom reports life lost",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 450, "y": 895, "radius": 10, "dx": 0, "dy": 20 },
+        "paddle": { "x": 100, "y": 837, "width": 117, "height": 18 },
+        "bricks": []
+      },
+      "expect": [
+        { "path": "lifeLost", "op": "==", "value": true }
+      ]
+    },
+    {
+      "name": "paddle cannot move beyond left wall",
+      "type": "paddle-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "paddle": { "x": 9.9, "y": 837, "width": 117, "height": 18, "velocity": 0 }
+      },
+      "input": { "leftPressed": true },
+      "expect": [
+        { "path": "paddle.x", "op": ">=", "value": 9.9 },
+        { "path": "paddle.velocity", "op": "approx", "value": 0, "tolerance": 0.0001 }
+      ]
+    },
+    {
+      "name": "energy recovers instead of draining during wall collision",
+      "type": "energy-step",
+      "state": {
+        "currentEnergy": 50,
+        "maxEnergy": 100
+      },
+      "input": {
+        "deltaTime": 1000,
+        "paddleVelocity": 8,
+        "isHittingWall": true,
+        "mouseInputBlocked": false
+      },
+      "expect": [
+        { "path": "energy.currentEnergy", "op": ">", "value": 50 },
+        { "path": "energy.isMoving", "op": "==", "value": false },
+        { "path": "debug.wallHitCount", "op": "==", "value": 1 }
+      ]
+    }
+  ]
+}
