@@ -1,3 +1,4 @@
+import { launchBall, scaleVelocity } from './ball-physics.js';
 import { Present, PRESENT_TYPES, loadBonusesConfig } from './Present.js';
 import { Ball } from './Ball.js';
 import { configManager } from './ConfigManager.js';
@@ -8,7 +9,7 @@ export class PresentSystem {
         this.activePresents = [];
         this.effectTimers = new Map();
         this.currentLevel = 1;
-        this.lastSpawnTime = 0;
+        this.lastSpawnTime = -Infinity;
         this.spawnDelay = 800; // Will be updated from config
         this.configManager = configManager;
         this.levelConfig = null;
@@ -31,7 +32,7 @@ export class PresentSystem {
         };
 
         // Initialize configuration
-        this.initializeConfig();
+        this.ready = this.initializeConfig();
     }
 
     async initializeConfig() {
@@ -141,28 +142,30 @@ export class PresentSystem {
         return Math.max(0.05, baseRates[levelIndex] * presentCountModifier);
     }
 
-    spawnPresent(x, y) {
-        const currentTime = Date.now();
+    spawnPresent(x, y, gift) {
+        const currentTime = this.game.simulationTime;
+        gift ??= this.introGift;
 
         // Check spawn delay
-        if (currentTime - this.lastSpawnTime < this.spawnDelay) {
+        if (!gift && currentTime - this.lastSpawnTime < this.spawnDelay) {
             return false;
         }
 
         // Check if we can spawn more presents
-        if (this.activePresents.length >= this.getMaxPresents()) {
+        if (!gift && this.activePresents.length >= this.getMaxPresents()) {
             return false;
         }
 
         // Check spawn probability
-        if (Math.random() > this.getSpawnProbability()) {
+        if (!gift && Math.random() > this.getSpawnProbability()) {
             return false;
         }
 
         // Weighted random selection
-        const type = this.selectPresentType();
-        const present = new Present(x, y, type);
+        const type = gift ?? this.selectPresentType();
+        const present = new Present(x, y, type, this.game);
         this.activePresents.push(present);
+        if (type === this.introGift) this.introGift = null;
         this.lastSpawnTime = currentTime;
         this.stats.presentsSpawned++;
 
@@ -197,11 +200,12 @@ export class PresentSystem {
 
         const adjustedTypes = {};
         Object.entries(PRESENT_TYPES).forEach(([key, config]) => {
+            if (config?.level > this.currentLevel) return;
             // Validate that this is a valid present configuration
             if (config && typeof config === 'object' && config.emoji && config.effect && typeof config.rarity === 'number') {
                 adjustedTypes[key] = {
                     ...config,
-                    rarity: config.rarity * (modifiers[key] || 1.0)
+                    rarity: config.rarity * (modifiers[key] ?? 1.0)
                 };
             } else {
                 console.warn(`Skipping invalid present configuration: ${key}`, config);
@@ -272,9 +276,6 @@ export class PresentSystem {
             this.activeEffects.slowBall.duration -= deltaTime;
             if (this.activeEffects.slowBall.duration <= 0) {
                 this.removeSlowBall();
-            } else {
-                // Clean up velocity tracking for balls that no longer exist
-                this.cleanupSlowBallVelocityTracking();
             }
         }
 
@@ -354,17 +355,7 @@ export class PresentSystem {
         const mainBallLaunched = mainBall.dx !== 0 || mainBall.dy !== 0;
 
         if (mainBallLaunched) {
-            // Normal multi-ball behavior for launched balls
-            // Calculate new ball velocities based on the original speed if slow effect is active
-            let speed = Math.sqrt(mainBall.dx * mainBall.dx + mainBall.dy * mainBall.dy);
-
-            // If slow ball effect is active, get the original speed from the stored velocity
-            if (this.activeEffects.slowBall.active && this.activeEffects.slowBall.originalVelocities) {
-                const originalVelocity = this.activeEffects.slowBall.originalVelocities.get(mainBall.id);
-                if (originalVelocity) {
-                    speed = Math.sqrt(originalVelocity.dx * originalVelocity.dx + originalVelocity.dy * originalVelocity.dy);
-                }
-            }
+            const speed = inheritMainBallSpeed ? Math.hypot(mainBall.dx, mainBall.dy) : this.game.levelManager.ballSpeed;
 
             // Create balls with configured angles and colors
             for (let i = 0; i < ballsToSpawn && i < spawnAngles.length && i < ballColors.length; i++) {
@@ -373,23 +364,8 @@ export class PresentSystem {
 
                 const newBall = new Ball(mainBall.x, mainBall.y, mainBall.radius, ballColor, 120 + i * 120);
 
-                if (inheritMainBallSpeed) {
-                    newBall.dx = Math.cos(angleInRadians) * speed;
-                    newBall.dy = Math.sin(angleInRadians) * speed;
-                } else {
-                    // Use default speed
-                    const defaultSpeed = 5;
-                    newBall.dx = Math.cos(angleInRadians) * defaultSpeed;
-                    newBall.dy = Math.sin(angleInRadians) * defaultSpeed;
-                }
-
+                launchBall(newBall, speed, angleInRadians);
                 balls.push(newBall);
-            }
-
-            // If slow ball effect is active, immediately apply the slow effect to the new balls
-            if (this.activeEffects.slowBall.active) {
-                const newBalls = balls.slice(-ballsToSpawn);
-                this.applySlowBall(newBalls);
             }
         } else if (attachToPaddleIfUnlaunched) {
             // Ball is not launched - attach new balls to paddle positions
@@ -451,92 +427,34 @@ export class PresentSystem {
 
     removeExpandedPaddle() {
         const paddle = this.game.paddle;
-        paddle.width = 120; // Reset to original width
+        paddle.width = this.game.initialPositions.paddleWidth;
         this.activeEffects.expandedPaddle.level = 0;
     }
 
+    get speedFactor() {
+        return this.activeEffects.slowBall.factor ?? 1;
+    }
+
     applySlowBall(balls) {
-        // Get configuration
-        const speedReductionFactor = this.getBonusConfig('SLOW_BALL', 'speedReductionFactor', 0.7);
-        const preserveOriginalVelocity = this.getBonusConfig('SLOW_BALL', 'preserveOriginalVelocity', true);
-        const durationRefreshEnabled = this.getBonusConfig('SLOW_BALL', 'durationRefreshEnabled', true);
-        const refreshNotification = this.getBonusConfig('SLOW_BALL', 'refreshNotification', 'Slow Ball Refreshed! Timer Reset!');
-
-        // Track if effect was already active for refresh notification
-        const wasAlreadyActive = this.activeEffects.slowBall.active;
-
-        this.activeEffects.slowBall.active = true;
-
-        // Store original velocities for restoration using ball IDs if enabled
-        if (preserveOriginalVelocity && !this.activeEffects.slowBall.originalVelocities) {
-            this.activeEffects.slowBall.originalVelocities = new Map();
+        const effect = this.activeEffects.slowBall;
+        if (!effect.active) {
+            const factor = this.getBonusConfig('SLOW_BALL', 'speedReductionFactor', 0.7);
+            effect.factor = factor > 0 && factor <= 1 ? factor : 0.7;
+            effect.active = true;
+            for (const ball of balls) scaleVelocity(ball, effect.factor);
+        } else if (this.getBonusConfig('SLOW_BALL', 'durationRefreshEnabled', true)) {
+            this.showEffectNotification(this.getBonusConfig('SLOW_BALL', 'refreshNotification', 'Slow Ball refreshed!'), '#9013FE');
         }
-
-        balls.forEach(ball => {
-            if (preserveOriginalVelocity) {
-                // Only store original velocities and apply slow effect if we haven't done so yet
-                if (!this.activeEffects.slowBall.originalVelocities.has(ball.id)) {
-                    // Store original velocity
-                    this.activeEffects.slowBall.originalVelocities.set(ball.id, {
-                        dx: ball.dx,
-                        dy: ball.dy
-                    });
-
-                    // Apply speed reduction
-                    ball.dx = ball.dx * speedReductionFactor;
-                    ball.dy = ball.dy * speedReductionFactor;
-                }
-                // If ball already has stored velocity, it's already slowed - don't apply again
-            } else {
-                // Always apply speed reduction if not preserving original velocity
-                ball.dx = ball.dx * speedReductionFactor;
-                ball.dy = ball.dy * speedReductionFactor;
-            }
-        });
-
-        // Reset duration
-        this.activeEffects.slowBall.duration = this.getEffectDuration('slowBall');
-
-        // Show refresh notification if effect was already active and refresh is enabled
-        if (durationRefreshEnabled && wasAlreadyActive) {
-            this.showEffectNotification(refreshNotification, '#9013FE');
-        }
+        effect.duration = this.getEffectDuration('slowBall');
     }
 
     removeSlowBall() {
-        this.activeEffects.slowBall.active = false;
-
-        // Restore original velocities for all current balls using their IDs
-        if (this.activeEffects.slowBall.originalVelocities) {
-            this.game.balls.forEach(ball => {
-                const originalVelocity = this.activeEffects.slowBall.originalVelocities.get(ball.id);
-                if (originalVelocity) {
-                    // Restore exact original velocity - this preserves direction perfectly
-                    ball.dx = originalVelocity.dx;
-                    ball.dy = originalVelocity.dy;
-                }
-                // If a ball doesn't have stored original velocity, it means:
-                // 1. It was created after the slow effect was active
-                // 2. It already has the correct velocity (no changes needed)
-            });
-
-            // Clean up stored velocities
-            this.activeEffects.slowBall.originalVelocities.clear();
-        }
-    }
-
-    cleanupSlowBallVelocityTracking() {
-        if (!this.activeEffects.slowBall.originalVelocities) return;
-
-        const currentBallIds = new Set(this.game.balls.map(ball => ball.id));
-        const trackedBallIds = this.activeEffects.slowBall.originalVelocities.keys();
-
-        // Remove tracking for balls that no longer exist
-        for (const ballId of trackedBallIds) {
-            if (!currentBallIds.has(ballId)) {
-                this.activeEffects.slowBall.originalVelocities.delete(ballId);
-            }
-        }
+        const effect = this.activeEffects.slowBall;
+        if (!effect.active) return;
+        for (const ball of this.game.balls) scaleVelocity(ball, 1 / this.speedFactor);
+        effect.active = false;
+        effect.factor = 1;
+        effect.duration = 0;
     }
 
     applyPowerShot(balls) {
@@ -809,6 +727,8 @@ export class PresentSystem {
 
     setLevel(level) {
         this.currentLevel = level;
+        // First eligible break demonstrates the new ability. Marked leaves keep their own gift.
+        this.introGift = Object.keys(PRESENT_TYPES).find(key => PRESENT_TYPES[key].level === level);
         // Update level configuration
         this.updateLevelConfig();
         // Clear all active presents when changing levels
@@ -816,6 +736,7 @@ export class PresentSystem {
     }
 
     reset() {
+        this.lastSpawnTime = -Infinity;
         this.activePresents = [];
         this.effectTimers.clear();
         this.notifications = [];

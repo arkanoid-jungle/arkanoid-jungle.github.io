@@ -7,7 +7,7 @@ const DEFAULT_PRESENT_TYPES = {
         rarity: 0.15,
         description: 'Spawns 2 additional balls',
         duration: 0,
-        level: 1,
+        level: 4,
         bonusConfig: {
             ballsToSpawn: 2,
             spawnAngles: [45, -45],
@@ -40,7 +40,7 @@ const DEFAULT_PRESENT_TYPES = {
         rarity: 0.15,
         description: 'Reduces ball velocity by 30%',
         duration: 15000,
-        level: 1,
+        level: 8,
         bonusConfig: {
             speedReductionFactor: 0.7,
             preserveOriginalVelocity: true,
@@ -59,7 +59,7 @@ const DEFAULT_PRESENT_TYPES = {
         rarity: 0.10,
         description: 'Ball destroys bricks without bouncing',
         duration: 0,
-        level: 2,
+        level: 5,
         bonusConfig: {
             instantBrickDestruction: true,
             effectPerBall: true,
@@ -74,7 +74,7 @@ const DEFAULT_PRESENT_TYPES = {
         rarity: 0.20,
         description: 'Prevents ball loss for 1 collision',
         duration: 10000,
-        level: 1,
+        level: 3,
         bonusConfig: {
             preventBallLoss: true,
             resetOnCollision: true,
@@ -94,7 +94,7 @@ const DEFAULT_PRESENT_TYPES = {
         rarity: 0.20,
         description: 'Instant 500 points',
         duration: 0,
-        level: 4,
+        level: 6,
         bonusConfig: {
             pointsAwarded: 500,
             scoreMultiplier: 1.0,
@@ -108,7 +108,7 @@ const DEFAULT_PRESENT_TYPES = {
         rarity: 0.15,
         description: 'Instantly restores 50% of max energy',
         duration: 20000,
-        level: 1,
+        level: 2,
         bonusConfig: {
             energyRestoreType: 'percentage',
             energyRestoreAmount: 0.5,
@@ -124,7 +124,7 @@ const DEFAULT_PRESENT_TYPES = {
         rarity: 0.10,
         description: 'No energy consumption for movement',
         duration: 15000,
-        level: 2,
+        level: 7,
         bonusConfig: {
             zeroEnergyConsumption: true,
             consumptionReductionFactor: 0.0,
@@ -194,7 +194,7 @@ export async function loadBonusesConfig() {
 loadBonusesConfig();
 
 export class Present {
-    constructor(x, y, type) {
+    constructor(x, y, type, game = null) {
         // Validate input parameters
         if (typeof x !== 'number' || typeof y !== 'number') {
             throw new Error(`Present constructor requires numeric x, y coordinates. Received: x=${typeof x}, y=${typeof y}`);
@@ -250,8 +250,9 @@ export class Present {
             console.warn(`Present emoji missing for type: ${type}`, this.config);
         }
 
-        // Physics properties
-        this.velocity = 2.0; // Fall speed (20% slower than original 2.5)
+        // Physics properties - fall speed follows base level pace, independent of temporary effects
+        const currentBallSpeed = game?.levelManager?.levelConfig?.gameBalance?.ballSpeed || game?.config?.ball?.baseSpeed || 3.5;
+        this.velocity = currentBallSpeed * 0.70;
         this.rotation = 0;
         this.rotationSpeed = 0.05;
         this.width = 30;

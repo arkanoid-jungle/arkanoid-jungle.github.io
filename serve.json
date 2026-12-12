@@ -1,0 +1,17 @@
+{
+  "cleanUrls": false,
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dev",
+      "destination": "/dev.html"
+    },
+    {
+      "source": "/prototype",
+      "destination": "/prototype.html"
+    }
+  ]
+}

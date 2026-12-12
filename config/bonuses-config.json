@@ -9,7 +9,7 @@
     "rarity": 0.15,
     "description": "Spawns 2 additional balls",
     "duration": 0,
-    "level": 1,
+    "level": 4,
     "bonusConfig": {
       "ballsToSpawn": 2,
       "spawnAngles": [45, -45],
@@ -42,7 +42,7 @@
     "rarity": 0.15,
     "description": "Reduces ball velocity by 30%",
     "duration": 15000,
-    "level": 1,
+    "level": 8,
     "bonusConfig": {
       "speedReductionFactor": 0.7,
       "preserveOriginalVelocity": true,
@@ -61,7 +61,7 @@
     "rarity": 0.10,
     "description": "Ball destroys bricks without bouncing",
     "duration": 0,
-    "level": 2,
+    "level": 5,
     "bonusConfig": {
       "instantBrickDestruction": true,
       "effectPerBall": true,
@@ -76,7 +76,7 @@
     "rarity": 0.20,
     "description": "Prevents ball loss for 1 collision",
     "duration": 10000,
-    "level": 1,
+    "level": 3,
     "bonusConfig": {
       "preventBallLoss": true,
       "resetOnCollision": true,
@@ -96,7 +96,7 @@
     "rarity": 0.20,
     "description": "Instant 500 points",
     "duration": 0,
-    "level": 4,
+    "level": 6,
     "bonusConfig": {
       "pointsAwarded": 500,
       "scoreMultiplier": 1.0,
@@ -110,7 +110,7 @@
     "rarity": 0.15,
     "description": "Instantly restores 50% of max energy",
     "duration": 20000,
-    "level": 1,
+    "level": 2,
     "bonusConfig": {
       "energyRestoreType": "percentage",
       "energyRestoreAmount": 0.5,
@@ -126,7 +126,7 @@
     "rarity": 0.10,
     "description": "No energy consumption for movement",
     "duration": 15000,
-    "level": 2,
+    "level": 7,
     "bonusConfig": {
       "zeroEnergyConsumption": true,
       "consumptionReductionFactor": 0.0,

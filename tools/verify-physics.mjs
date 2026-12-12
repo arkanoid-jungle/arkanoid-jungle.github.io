@@ -1,13 +1,14 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { performance as nodePerformance } from 'node:perf_hooks';
+import fs from 'fs/promises';
+import path from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+import { performance as runtimePerformance } from 'perf_hooks';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_FIXTURE_DIR = path.join(ROOT, 'test', 'physics-scenarios');
 const moduleUrlCache = new Map();
+const IS_BUN = Boolean(globalThis.Bun);
 
 installBrowserStubs();
 
@@ -23,6 +24,21 @@ if (!options.verbose) {
 }
 
 try {
+    if (options.question) {
+        const modules = await loadGameModules();
+        const result = await runQuestion(options.question, modules, options);
+
+        if (options.json) {
+            process.stdout.write(JSON.stringify(result, null, 2));
+            process.stdout.write('\n');
+        } else {
+            printQuestionResult(result);
+        }
+
+        process.exitCode = result.passed ? 0 : 1;
+        process.exit();
+    }
+
     const fixtures = await loadFixtures(options.fixtures);
     const selected = selectScenarios(fixtures, options);
 
@@ -74,7 +90,13 @@ function parseArgs(args) {
         help: false,
         verbose: false,
         includeSkipped: false,
-        scenarioPattern: null
+        scenarioPattern: null,
+        question: null,
+        level: null,
+        energyPercent: null,
+        travelPercent: null,
+        presentY: null,
+        ballDeviationDegrees: null
     };
 
     for (let i = 0; i < args.length; i++) {
@@ -95,6 +117,21 @@ function parseArgs(args) {
             if (!parsed.scenarioPattern) {
                 throw new Error('--scenario requires a name or regular expression');
             }
+        } else if (arg === '--question') {
+            parsed.question = args[++i];
+            if (!parsed.question) {
+                throw new Error('--question requires a known question name');
+            }
+        } else if (arg === '--level') {
+            parsed.level = parseNumericArg(args[++i], '--level');
+        } else if (arg === '--energy') {
+            parsed.energyPercent = parseNumericArg(args[++i], '--energy');
+        } else if (arg === '--travel-percent') {
+            parsed.travelPercent = parseNumericArg(args[++i], '--travel-percent');
+        } else if (arg === '--present-y') {
+            parsed.presentY = parseNumericArg(args[++i], '--present-y');
+        } else if (arg === '--ball-deviation-degrees') {
+            parsed.ballDeviationDegrees = parseNumericArg(args[++i], '--ball-deviation-degrees');
         } else if (arg === '--fixtures') {
             const fixturePath = args[++i];
             if (!fixturePath) {
@@ -109,14 +146,34 @@ function parseArgs(args) {
     return parsed;
 }
 
+function parseNumericArg(value, flag) {
+    if (value === undefined) {
+        throw new Error(`${flag} requires a number`);
+    }
+
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+        throw new Error(`${flag} must be a finite number`);
+    }
+
+    return parsed;
+}
+
 function printHelp() {
-    writeLine(`Usage: node tools/verify-physics.mjs [options]
+    writeLine(`Usage: bun tools/verify-physics.mjs [options]
 
 Runs deterministic physics scenarios against the game's real browser modules.
 
 Options:
   --json               Print machine-readable JSON.
   --list               List scenario names.
+  --question <name>    Run a named gameplay balance question.
+  --level <number>     Override question level.
+  --energy <percent>   Override question starting energy percent.
+  --travel-percent <n> Override question paddle travel percent.
+  --present-y <px>     Override question present start y position.
+  --ball-deviation-degrees <deg>
+                       Override incoming ball deviation from straight down.
   --scenario <text>    Run scenarios whose name matches text or /regex/.
   --fixtures <path>    Use a scenario JSON file or directory.
   --include-skipped    Run scenarios marked "skip": true.
@@ -197,12 +254,14 @@ function makeScenarioMatcher(pattern) {
 }
 
 async function loadGameModules() {
-    const [gameModule, ballModule, brickModule, paddleModule, energyModule] = await Promise.all([
+    const [gameModule, ballModule, brickModule, paddleModule, energyModule, presentModule, layoutModule] = await Promise.all([
         importBrowserModule('js/Game.js'),
         importBrowserModule('js/Ball.js'),
         importBrowserModule('js/Brick.js'),
         importBrowserModule('js/Paddle.js'),
-        importBrowserModule('js/EnergySystem.js')
+        importBrowserModule('js/EnergySystem.js'),
+        importBrowserModule('js/Present.js'),
+        importBrowserModule('js/brick-layout.js')
     ]);
 
     return {
@@ -210,12 +269,18 @@ async function loadGameModules() {
         Ball: ballModule.Ball,
         Brick: brickModule.Brick,
         Paddle: paddleModule.Paddle,
-        EnergySystem: energyModule.EnergySystem
+        EnergySystem: energyModule.EnergySystem,
+        brickLayout: layoutModule.brickLayout,
+        Present: presentModule.Present
     };
 }
 
 async function importBrowserModule(projectRelativePath) {
     const absolutePath = path.resolve(ROOT, projectRelativePath);
+    if (IS_BUN) {
+        return import(pathToFileURL(absolutePath).href);
+    }
+
     const moduleUrl = await makeDataModuleUrl(absolutePath);
     return import(moduleUrl);
 }
@@ -266,7 +331,7 @@ async function buildDataModuleUrl(absolutePath) {
 
 async function runScenario(item, modules, options) {
     const { file, scenario } = item;
-    const startedAt = nodePerformance.now();
+    const startedAt = runtimePerformance.now();
 
     if (scenario.skip && !options.includeSkipped) {
         return {
@@ -293,7 +358,7 @@ async function runScenario(item, modules, options) {
                 file: relative(file),
                 type: scenario.type,
                 status: failedAssertions.length === 0 ? 'passed' : 'failed',
-                durationMs: round(nodePerformance.now() - startedAt, 3),
+                durationMs: round(runtimePerformance.now() - startedAt, 3),
                 assertions,
                 snapshot: options.verbose || failedAssertions.length > 0 ? snapshot : undefined
             };
@@ -306,7 +371,7 @@ async function runScenario(item, modules, options) {
             file: relative(file),
             type: scenario.type,
             status: 'failed',
-            durationMs: round(nodePerformance.now() - startedAt, 3),
+            durationMs: round(runtimePerformance.now() - startedAt, 3),
             error: error.message,
             assertions: []
         };
@@ -325,6 +390,355 @@ async function runScenarioByType(scenario, modules) {
             return runEnergyStepScenario(scenario, modules);
         default:
             throw new Error(`Unsupported scenario type: ${scenario.type}`);
+    }
+}
+
+async function runQuestion(questionName, modules, options) {
+    const normalizedQuestion = normalizeQuestionName(questionName);
+
+    switch (normalizedQuestion) {
+        case 'hit-ball-catch-present':
+            return runHitBallCatchPresentQuestion(modules, options, questionName);
+        default:
+            throw new Error(`Unsupported question: ${questionName}`);
+    }
+}
+
+function normalizeQuestionName(questionName) {
+    if (questionName === 'level1-hit-ball-catch-present') {
+        return 'hit-ball-catch-present';
+    }
+
+    return questionName;
+}
+
+async function runHitBallCatchPresentQuestion(modules, options, requestedQuestionName) {
+    const defaults = requestedQuestionName === 'level1-hit-ball-catch-present'
+        ? { level: 1, energyPercent: 50, travelPercent: 60 }
+        : { level: 1, energyPercent: 50, travelPercent: 60 };
+
+    const level = options.level ?? defaults.level;
+    const energyPercent = options.energyPercent ?? defaults.energyPercent;
+    const travelPercent = options.travelPercent ?? defaults.travelPercent;
+    const ballDeviationDegrees = options.ballDeviationDegrees ?? 0;
+
+    validatePercent(energyPercent, '--energy');
+    validatePercent(travelPercent, '--travel-percent');
+    validateBallDeviationDegrees(ballDeviationDegrees);
+
+    if (!Number.isInteger(level) || level < 1) {
+        throw new Error('--level must be a positive integer');
+    }
+
+    const canvas = { width: 900, height: 900 };
+    const frameMs = 1000 / 60;
+    const wallThickness = canvas.width * 0.011;
+    const paddleWidth = canvas.width * 0.13;
+    const paddleHeight = 18;
+    const paddleY = canvas.height * 0.93;
+    const centerMin = wallThickness + paddleWidth / 2;
+    const centerMax = canvas.width - wallThickness - paddleWidth / 2;
+    const legalPaddleCenterTravelRange = centerMax - centerMin;
+    const requiredPaddleTravel = legalPaddleCenterTravelRange * (travelPercent / 100);
+    const targetWithinRange = requiredPaddleTravel <= legalPaddleCenterTravelRange;
+
+    const gameConfig = await loadGameConfig();
+    const game = { presentSystem: { activeEffects: makeActiveEffects({}) } };
+    const energySystem = new modules.EnergySystem(game);
+    await energySystem.initializeConfig();
+
+    const levelConfig = energySystem.configManager.getLevelConfig(level);
+    if (!levelConfig) {
+        throw new Error(`No level config available for level ${level}`);
+    }
+
+    if (energySystem.currentLevel !== level) {
+        energySystem.setLevel(level);
+    }
+    energySystem.config.currentEnergy = energySystem.config.maxEnergy * (energyPercent / 100);
+    energySystem.updateEnergyState();
+    energySystem.updateSpeedMultiplier();
+
+    const { brickHeight, brickOffsetTop } = modules.brickLayout(canvas, levelConfig.brickSystem, gameConfig.brickSystem);
+    const defaultPresentY = brickOffsetTop + brickHeight / 2;
+    const presentY = options.presentY ?? defaultPresentY;
+
+    const fakeGame = {
+        config: gameConfig,
+        levelManager: { levelConfig }
+    };
+    const present = new modules.Present(0, presentY, 'MULTI_BALL', fakeGame);
+    const presentFallSpeed = present.velocity;
+    const presentHeight = present.height;
+    const firstCatchFrame = Math.max(0, (paddleY - (presentY + presentHeight)) / presentFallSpeed);
+    const latestCatchFrame = Math.max(0, ((paddleY + paddleHeight) - presentY) / presentFallSpeed);
+
+    const startCenter = centerMin;
+    const targetCenter = centerMin + requiredPaddleTravel;
+    const startX = startCenter - paddleWidth / 2;
+    const targetX = targetCenter - paddleWidth / 2;
+    const paddle = new modules.Paddle(startX, paddleY, paddleWidth, paddleHeight, gameConfig);
+    paddle.applyEnergyEffects(energySystem);
+
+    const startSpeedMultiplier = energySystem.getSpeedMultiplier();
+    const actualPaddleSpeedAtStart = paddle.keyboardMaxSpeed;
+    const ballSpeedPxPerFrame = levelConfig.gameBalance?.ballSpeed ?? gameConfig.ball?.baseSpeed ?? 0;
+    const incomingBall = buildIncomingBallHitModel({
+        ballSpeedPxPerFrame,
+        ballDeviationDegrees,
+        startCenter,
+        ballStartY: presentY,
+        paddleY,
+        paddleWidth,
+        paddleHeight,
+        canvasWidth: canvas.width
+    });
+    const availableMovementFrame = Math.max(0, latestCatchFrame - incomingBall.hitFrameRaw);
+    const availableTimeSeconds = availableMovementFrame / 60;
+    const hitBeforeLatestCatch = incomingBall.hitFrameRaw <= latestCatchFrame;
+    const presentTopYAtBallHit = presentY + presentFallSpeed * incomingBall.hitFrameRaw;
+    const presentBottomYAtBallHit = presentTopYAtBallHit + presentHeight;
+    const requiredSpeedPxPerFrame = availableMovementFrame > 0 ? requiredPaddleTravel / availableMovementFrame : null;
+
+    const simulation = simulatePaddleTravel({
+        paddle,
+        energySystem,
+        targetCenter,
+        canvasWidth: canvas.width,
+        frameMs,
+        deadlineFrame: availableMovementFrame
+    });
+
+    const passed = targetWithinRange
+        && incomingBall.pathWithinCanvas
+        && hitBeforeLatestCatch
+        && simulation.reached
+        && simulation.framesToReach <= availableMovementFrame;
+    const timeMarginSeconds = passed ? (availableMovementFrame - simulation.framesToReach) / 60 : null;
+    const distanceShortfallPx = passed ? 0 : Math.max(0, targetCenter - simulation.centerAtDeadline);
+
+    return {
+        question: 'hit-ball-catch-present',
+        requestedQuestion: requestedQuestionName,
+        status: passed ? 'passed' : 'failed',
+        passed,
+        answer: passed ? 'feasible' : 'not feasible',
+        assumptions: {
+            level,
+            energyPercent,
+            travelPercent,
+            ballDeviationDegrees,
+            fieldDefinition: 'legal paddle-center travel range',
+            timeStartsAt: 'present spawn / incoming ball start',
+            movementStartsAt: 'paddle hit frame',
+            incomingBallModel: 'same-start-height descent with configurable deviation from straight down',
+            latestCatchTime: 'last frame before present top passes paddle bottom',
+            runtime: 'bun'
+        },
+        metrics: {
+            canvasWidthPx: canvas.width,
+            canvasHeightPx: canvas.height,
+            wallThicknessPx: round(wallThickness, 6),
+            paddleWidthPx: round(paddleWidth, 6),
+            paddleHeightPx: paddleHeight,
+            paddleYPx: round(paddleY, 6),
+            legalPaddleCenterTravelRangePx: round(legalPaddleCenterTravelRange, 6),
+            requiredPaddleTravelPx: round(requiredPaddleTravel, 6),
+            targetWithinRange,
+            startCenterPx: round(startCenter, 6),
+            targetCenterPx: round(targetCenter, 6),
+            targetXPx: round(targetX, 6),
+            ballSpeedPxPerFrame: round(ballSpeedPxPerFrame, 6),
+            ball: incomingBall,
+            presentStartYPx: round(presentY, 6),
+            presentHeightPx: presentHeight,
+            presentFallSpeedPxPerFrame: round(presentFallSpeed, 6),
+            presentTopYAtBallHitPx: round(presentTopYAtBallHit, 6),
+            presentBottomYAtBallHitPx: round(presentBottomYAtBallHit, 6),
+            firstCatchFrame: round(firstCatchFrame, 6),
+            latestCatchFrame: round(latestCatchFrame, 6),
+            hitBeforeLatestCatch,
+            totalCatchWindowSeconds: round(latestCatchFrame / 60, 6),
+            availableMovementFrame: round(availableMovementFrame, 6),
+            availableTimeSeconds: round(availableTimeSeconds, 6),
+            requiredSpeedPxPerFrame: round(requiredSpeedPxPerFrame, 6),
+            requiredSpeedPxPerSecond: requiredSpeedPxPerFrame === null ? null : round(requiredSpeedPxPerFrame * 60, 6),
+            actualPaddleSpeedAtStartPxPerFrame: round(actualPaddleSpeedAtStart, 6),
+            actualPaddleSpeedAtStartPxPerSecond: round(actualPaddleSpeedAtStart * 60, 6),
+            energySpeedMultiplierAtStart: round(startSpeedMultiplier, 6),
+            observedMaxPaddleSpeedPxPerFrame: round(simulation.observedMaxVelocity, 6),
+            observedAveragePaddleSpeedPxPerFrame: round(simulation.observedAverageVelocity, 6),
+            simulatedTravelTimeSeconds: simulation.framesToReach === null ? null : round(simulation.framesToReach / 60, 6),
+            energyRemainingAfterMovement: round(simulation.energyRemainingAfterMovement, 6),
+            energyRemainingPercentAfterMovement: round(simulation.energyRemainingPercentAfterMovement, 6),
+            timeMarginSeconds: timeMarginSeconds === null ? null : round(timeMarginSeconds, 6),
+            distanceShortfallPx: round(distanceShortfallPx, 6),
+            centerAtDeadlinePx: round(simulation.centerAtDeadline, 6)
+        }
+    };
+}
+
+function buildIncomingBallHitModel({ ballSpeedPxPerFrame, ballDeviationDegrees, startCenter, ballStartY, paddleY, paddleWidth, paddleHeight, canvasWidth }) {
+    const radius = 10;
+    const deviationRadians = ballDeviationDegrees * Math.PI / 180;
+    const dx = Math.sin(deviationRadians) * ballSpeedPxPerFrame;
+    const dy = Math.cos(deviationRadians) * ballSpeedPxPerFrame;
+    const hitX = startCenter;
+    const hitY = paddleY - radius;
+    const verticalTravel = hitY - ballStartY;
+    const hitFrame = verticalTravel >= 0 && dy > 0 ? verticalTravel / dy : 0;
+    const startX = hitX - dx * hitFrame;
+    const speed = Math.sqrt(dx * dx + dy * dy);
+    const angleDegrees = speed > 0 ? normalizeDegrees(Math.atan2(dy, dx) * 180 / Math.PI) : null;
+    const startWithinCanvas = startX - radius >= 0 && startX + radius <= canvasWidth;
+    const hitWithinCanvas = hitX - radius >= 0 && hitX + radius <= canvasWidth;
+
+    const model = {
+        x: round(hitX, 6),
+        y: round(hitY, 6),
+        startX: round(startX, 6),
+        startY: round(ballStartY, 6),
+        hitX: round(hitX, 6),
+        hitY: round(hitY, 6),
+        radius,
+        dx: round(dx, 6),
+        dy: round(dy, 6),
+        speedPxPerFrame: round(speed, 6),
+        angleDegrees: angleDegrees === null ? null : round(angleDegrees, 6),
+        angleReference: 'canvas coordinates, 0=east, 90=down',
+        deviationFromVerticalDegrees: round(ballDeviationDegrees, 6),
+        deviationReference: 'positive=down-right, negative=down-left',
+        fallsStraight: round(dx, 12) === 0 && dy > 0,
+        startFrame: 0,
+        hitFrame: round(hitFrame, 6),
+        verticalTravelPx: round(verticalTravel, 6),
+        startWithinCanvas,
+        hitWithinCanvas,
+        pathWithinCanvas: startWithinCanvas && hitWithinCanvas,
+        paddleXAtHitPx: round(startCenter - paddleWidth / 2, 6),
+        paddleCenterAtHitPx: round(startCenter, 6),
+        paddleYAtHitPx: round(paddleY, 6),
+        paddleWidthAtHitPx: round(paddleWidth, 6),
+        paddleHeightAtHitPx: round(paddleHeight, 6)
+    };
+    Object.defineProperty(model, 'hitFrameRaw', {
+        value: hitFrame,
+        enumerable: false
+    });
+    return model;
+}
+
+function normalizeDegrees(value) {
+    return ((value % 360) + 360) % 360;
+}
+
+function validatePercent(value, flag) {
+    if (value < 0 || value > 100) {
+        throw new Error(`${flag} must be between 0 and 100`);
+    }
+}
+
+function validateBallDeviationDegrees(value) {
+    if (value <= -90 || value >= 90) {
+        throw new Error('--ball-deviation-degrees must be greater than -90 and less than 90');
+    }
+}
+
+async function loadGameConfig() {
+    const response = await fetch('config/energy-config.json');
+    if (!response.ok) {
+        throw new Error('Could not load config/energy-config.json');
+    }
+
+    return response.json();
+}
+
+function simulatePaddleTravel({ paddle, energySystem, targetCenter, canvasWidth, frameMs, deadlineFrame }) {
+    let frames = 0;
+    let framesToReach = null;
+    let observedMaxVelocity = 0;
+    let velocitySum = 0;
+    let velocitySamples = 0;
+    let centerAtDeadline = paddle.x + paddle.width / 2;
+    let energyRemainingAfterMovement = energySystem.config.currentEnergy;
+    const maxFrames = Math.max(Math.ceil(deadlineFrame) + 1200, 1200);
+
+    while (frames < maxFrames) {
+        const currentCenter = paddle.x + paddle.width / 2;
+
+        if (framesToReach === null && currentCenter >= targetCenter) {
+            framesToReach = frames;
+            energyRemainingAfterMovement = energySystem.config.currentEnergy;
+            centerAtDeadline = targetCenter;
+            break;
+        }
+
+        if (frames >= Math.floor(deadlineFrame)) {
+            centerAtDeadline = currentCenter;
+            break;
+        }
+
+        paddle.applyEnergyEffects(energySystem);
+        paddle.update(false, true, energySystem, canvasWidth);
+        energySystem.update(frameMs, paddle.velocity, 0, false, false);
+
+        observedMaxVelocity = Math.max(observedMaxVelocity, Math.abs(paddle.velocity));
+        velocitySum += Math.abs(paddle.velocity);
+        velocitySamples++;
+        frames++;
+    }
+
+    if (framesToReach === null && paddle.x + paddle.width / 2 >= targetCenter) {
+        framesToReach = frames;
+        energyRemainingAfterMovement = energySystem.config.currentEnergy;
+        centerAtDeadline = targetCenter;
+    }
+
+    const reached = framesToReach !== null;
+    if (!reached) {
+        energyRemainingAfterMovement = energySystem.config.currentEnergy;
+    }
+
+    return {
+        reached,
+        framesToReach,
+        observedMaxVelocity,
+        observedAverageVelocity: velocitySamples > 0 ? velocitySum / velocitySamples : 0,
+        centerAtDeadline,
+        energyRemainingAfterMovement,
+        energyRemainingPercentAfterMovement: energySystem.config.maxEnergy
+            ? (energyRemainingAfterMovement / energySystem.config.maxEnergy) * 100
+            : 0
+    };
+}
+
+function printQuestionResult(result) {
+    const metrics = result.metrics;
+    writeLine(`${result.status.toUpperCase()} ${result.question}: ${result.answer}`);
+    writeLine(`Level: ${result.assumptions.level}`);
+    writeLine(`Starting energy: ${result.assumptions.energyPercent}%`);
+    writeLine(`Incoming ball: start=(${metrics.ball.startX}, ${metrics.ball.startY}), hit=(${metrics.ball.hitX}, ${metrics.ball.hitY}), dx=${metrics.ball.dx}, dy=${metrics.ball.dy}, angle=${metrics.ball.angleDegrees} deg, deviation=${metrics.ball.deviationFromVerticalDegrees} deg`);
+    writeLine(`Ball hit frame: ${metrics.ball.hitFrame}; path within canvas: ${metrics.ball.pathWithinCanvas}`);
+    writeLine(`Paddle at ball hit: center=${metrics.ball.paddleCenterAtHitPx} px, x=${metrics.ball.paddleXAtHitPx} px`);
+    writeLine(`Required paddle travel: ${metrics.requiredPaddleTravelPx} px (${result.assumptions.travelPercent}% of ${result.assumptions.fieldDefinition})`);
+    writeLine(`Total present fall window: ${metrics.totalCatchWindowSeconds} s (${metrics.latestCatchFrame} frames)`);
+    writeLine(`Present at ball hit: top=${metrics.presentTopYAtBallHitPx} px, bottom=${metrics.presentBottomYAtBallHitPx} px`);
+    writeLine(`Available movement time after hit: ${metrics.availableTimeSeconds} s (${metrics.availableMovementFrame} frames)`);
+    if (metrics.requiredSpeedPxPerFrame === null) {
+        writeLine('Required speed: not available; no movement window remains after ball hit');
+    } else {
+        writeLine(`Required speed: ${metrics.requiredSpeedPxPerFrame} px/frame (${metrics.requiredSpeedPxPerSecond} px/s)`);
+    }
+    writeLine(`Actual paddle speed at start: ${metrics.actualPaddleSpeedAtStartPxPerFrame} px/frame (${metrics.actualPaddleSpeedAtStartPxPerSecond} px/s)`);
+    writeLine(`Observed max paddle speed: ${metrics.observedMaxPaddleSpeedPxPerFrame} px/frame`);
+    writeLine(`Observed average paddle speed: ${metrics.observedAveragePaddleSpeedPxPerFrame} px/frame`);
+    writeLine(`Simulated travel time: ${metrics.simulatedTravelTimeSeconds ?? 'not reached'} s`);
+    writeLine(`Energy remaining after movement: ${metrics.energyRemainingAfterMovement} (${metrics.energyRemainingPercentAfterMovement}%)`);
+
+    if (result.passed) {
+        writeLine(`Time margin: ${metrics.timeMarginSeconds} s`);
+    } else {
+        writeLine(`Distance shortfall at deadline: ${metrics.distanceShortfallPx} px`);
     }
 }
 
@@ -711,7 +1125,7 @@ async function withQuietConsole(callback) {
 
 function installBrowserStubs() {
     if (!globalThis.performance) {
-        globalThis.performance = nodePerformance;
+        globalThis.performance = runtimePerformance;
     }
 
     if (!globalThis.Image) {

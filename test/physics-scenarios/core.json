@@ -17,17 +17,48 @@
       ]
     },
     {
-      "name": "ball bounces off top wall",
+      "name": "campaign top wall: ball bounces off the header underside, not the old 3.3% line",
       "type": "ball-step",
       "state": {
         "canvas": { "width": 900, "height": 900 },
-        "ball": { "x": 450, "y": 38, "radius": 10, "dx": 0, "dy": -12 },
+        "ball": { "x": 450, "y": 108, "radius": 10, "dx": 0, "dy": -12 },
         "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
         "bricks": []
       },
       "expect": [
-        { "path": "ball.dy", "op": ">", "value": 0 },
-        { "path": "ball.y", "op": "approx", "value": 39.7, "tolerance": 0.0001 }
+        { "path": "ball.dy", "op": "approx", "value": 12, "tolerance": 0.0001 },
+        { "path": "ball.y", "op": "approx", "value": 100, "tolerance": 0.0001 }
+      ]
+    },
+    {
+      "name": "campaign top wall: ball moving away keeps its direction",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 450, "y": 95, "radius": 10, "dx": 2, "dy": 3 },
+        "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
+        "bricks": []
+      },
+      "expect": [
+        { "path": "ball.dy", "op": "approx", "value": 3, "tolerance": 0.0001 },
+        { "path": "ball.dx", "op": "approx", "value": 2, "tolerance": 0.0001 },
+        { "path": "ball.y", "op": "approx", "value": 100, "tolerance": 0.0001 }
+      ]
+    },
+    {
+      "name": "campaign top wall corner reflects both axes at the same speed",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 25, "y": 105, "radius": 10, "dx": -12, "dy": -12 },
+        "paddle": { "x": 350, "y": 837, "width": 117, "height": 18 },
+        "bricks": []
+      },
+      "expect": [
+        { "path": "ball.dx", "op": "approx", "value": 12, "tolerance": 0.0001 },
+        { "path": "ball.dy", "op": "approx", "value": 12, "tolerance": 0.0001 },
+        { "path": "ball.x", "op": "approx", "value": 19.9, "tolerance": 0.0001 },
+        { "path": "ball.y", "op": "approx", "value": 100, "tolerance": 0.0001 }
       ]
     },
     {
@@ -126,7 +157,7 @@
       ]
     },
     {
-      "name": "energy recovers instead of draining during wall collision",
+      "name": "energy does not drain during wall collision",
       "type": "energy-step",
       "state": {
         "currentEnergy": 50,
@@ -139,8 +170,9 @@
         "mouseInputBlocked": false
       },
       "expect": [
-        { "path": "energy.currentEnergy", "op": ">", "value": 50 },
+        { "path": "energy.currentEnergy", "op": ">=", "value": 50 },
         { "path": "energy.isMoving", "op": "==", "value": false },
+        { "path": "debug.totalEnergyConsumed", "op": "==", "value": 0 },
         { "path": "debug.wallHitCount", "op": "==", "value": 1 }
       ]
     }

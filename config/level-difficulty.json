@@ -1,7 +1,7 @@
 {
   "_comment": "Generated level configurations for Jungle Arkanoid game",
   "_version": "2.0.0",
-  "_generated": "2025-10-16T17:36:06.727Z",
+  "_generated": "2026-12-11T22:46:26.863Z",
   "_generator": "level-generator.js",
   "global": {
     "description": "Global defaults and validation rules",
@@ -107,7 +107,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 3.5,
+        "ballSpeed": 4.5,
         "scoreMultiplier": 1,
         "lives": 3
       },
@@ -166,7 +166,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 3.65,
+        "ballSpeed": 4.6,
         "scoreMultiplier": 1.05,
         "lives": 3
       },
@@ -225,7 +225,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 3.8,
+        "ballSpeed": 4.7,
         "scoreMultiplier": 1.05,
         "lives": 3
       },
@@ -288,7 +288,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 3.9499999999999997,
+        "ballSpeed": 4.8,
         "scoreMultiplier": 1.1,
         "lives": 3
       },
@@ -359,7 +359,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 4.1,
+        "ballSpeed": 4.9,
         "scoreMultiplier": 1.1,
         "lives": 3
       },
@@ -398,11 +398,6 @@
         "width": 72,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 80,
-        "bossBrickPosition": {
-          "row": 3,
-          "column": 4
-        },
         "regenerationTime": 6667,
         "regenerationPercentage": 0.4
       },
@@ -436,7 +431,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 4.25,
+        "ballSpeed": 5,
         "scoreMultiplier": 1.1500000000000001,
         "lives": 3
       },
@@ -478,11 +473,6 @@
         "width": 72,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 80,
-        "bossBrickPosition": {
-          "row": 3,
-          "column": 4
-        },
         "regenerationTime": 6500,
         "regenerationPercentage": 0.41000000000000003
       },
@@ -516,7 +506,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 4.4,
+        "ballSpeed": 5.1,
         "scoreMultiplier": 1.1500000000000001,
         "lives": 3
       },
@@ -559,11 +549,6 @@
         "width": 72,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 80,
-        "bossBrickPosition": {
-          "row": 3,
-          "column": 4
-        },
         "regenerationTime": 6333,
         "regenerationPercentage": 0.42000000000000004
       },
@@ -597,7 +582,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 4.550000000000001,
+        "ballSpeed": 5.2,
         "scoreMultiplier": 1.2000000000000002,
         "lives": 3
       },
@@ -641,11 +626,6 @@
         "width": 65,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 80,
-        "bossBrickPosition": {
-          "row": 3,
-          "column": 4
-        },
         "regenerationTime": 6166,
         "regenerationPercentage": 0.43000000000000005
       },
@@ -679,7 +659,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 4.700000000000001,
+        "ballSpeed": 5.3,
         "scoreMultiplier": 1.2000000000000002,
         "lives": 3
       },
@@ -724,13 +704,13 @@
         "width": 65,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 5999,
+        "regenerationPercentage": 0.44,
         "explosiveRadius": 105,
         "bossBrickPosition": {
           "row": 4,
           "column": 5
-        },
-        "regenerationTime": 5999,
-        "regenerationPercentage": 0.44
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.23999999999999996,
@@ -762,7 +742,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 4.850000000000001,
+        "ballSpeed": 5.4,
         "scoreMultiplier": 1.2500000000000002,
         "lives": 3
       },
@@ -793,7 +773,7 @@
       "brickSystem": {
         "rows": 9,
         "columns": 11,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_complex",
         "types": [
           "standard",
           "metal",
@@ -808,11 +788,6 @@
         "width": 65,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 110,
-        "bossBrickPosition": {
-          "row": 4,
-          "column": 5
-        },
         "regenerationTime": 5832,
         "regenerationPercentage": 0.45
       },
@@ -846,7 +821,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 5.000000000000002,
+        "ballSpeed": 5.5,
         "scoreMultiplier": 1.2500000000000002,
         "lives": 3
       },
@@ -877,7 +852,7 @@
       "brickSystem": {
         "rows": 10,
         "columns": 12,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -892,13 +867,9 @@
         "width": 59,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 115,
-        "bossBrickPosition": {
-          "row": 5,
-          "column": 6
-        },
         "regenerationTime": 5665,
-        "regenerationPercentage": 0.46
+        "regenerationPercentage": 0.46,
+        "explosiveRadius": 115
       },
       "presentSystem": {
         "spawnProbability": 0.21999999999999997,
@@ -930,7 +901,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 5.150000000000002,
+        "ballSpeed": 5.6,
         "scoreMultiplier": 1.3000000000000003,
         "lives": 3
       },
@@ -961,7 +932,7 @@
       "brickSystem": {
         "rows": 10,
         "columns": 12,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -976,13 +947,13 @@
         "width": 59,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 5498,
+        "regenerationPercentage": 0.47000000000000003,
         "explosiveRadius": 120,
         "bossBrickPosition": {
           "row": 5,
           "column": 6
-        },
-        "regenerationTime": 5498,
-        "regenerationPercentage": 0.47000000000000003
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.21999999999999997,
@@ -1014,7 +985,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 5.3000000000000025,
+        "ballSpeed": 5.7,
         "scoreMultiplier": 1.3000000000000003,
         "lives": 3
       },
@@ -1045,7 +1016,7 @@
       "brickSystem": {
         "rows": 11,
         "columns": 12,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_extreme",
         "types": [
           "standard",
           "metal",
@@ -1060,11 +1031,6 @@
         "width": 59,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 125,
-        "bossBrickPosition": {
-          "row": 5,
-          "column": 6
-        },
         "regenerationTime": 5331,
         "regenerationPercentage": 0.48000000000000004
       },
@@ -1098,7 +1064,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 5.450000000000003,
+        "ballSpeed": 5.8,
         "scoreMultiplier": 1.3500000000000003,
         "lives": 3
       },
@@ -1129,7 +1095,7 @@
       "brickSystem": {
         "rows": 11,
         "columns": 13,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -1144,13 +1110,9 @@
         "width": 54,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 130,
-        "bossBrickPosition": {
-          "row": 5,
-          "column": 6
-        },
         "regenerationTime": 5164,
-        "regenerationPercentage": 0.49
+        "regenerationPercentage": 0.49,
+        "explosiveRadius": 130
       },
       "presentSystem": {
         "spawnProbability": 0.19999999999999998,
@@ -1182,7 +1144,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 5.600000000000003,
+        "ballSpeed": 5.9,
         "scoreMultiplier": 1.3500000000000003,
         "lives": 3
       },
@@ -1213,7 +1175,7 @@
       "brickSystem": {
         "rows": 12,
         "columns": 13,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -1228,13 +1190,13 @@
         "width": 54,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 4997,
+        "regenerationPercentage": 0.5,
         "explosiveRadius": 135,
         "bossBrickPosition": {
           "row": 6,
           "column": 6
-        },
-        "regenerationTime": 4997,
-        "regenerationPercentage": 0.5
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.19999999999999998,
@@ -1266,7 +1228,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 5.7500000000000036,
+        "ballSpeed": 6,
         "scoreMultiplier": 1.4000000000000004,
         "lives": 3
       },
@@ -1297,7 +1259,7 @@
       "brickSystem": {
         "rows": 12,
         "columns": 13,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_complex",
         "types": [
           "standard",
           "metal",
@@ -1312,11 +1274,6 @@
         "width": 54,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 140,
-        "bossBrickPosition": {
-          "row": 6,
-          "column": 6
-        },
         "regenerationTime": 4830,
         "regenerationPercentage": 0.51
       },
@@ -1350,7 +1307,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 5.900000000000004,
+        "ballSpeed": 6.1,
         "scoreMultiplier": 1.4000000000000004,
         "lives": 3
       },
@@ -1381,7 +1338,7 @@
       "brickSystem": {
         "rows": 13,
         "columns": 14,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -1396,13 +1353,9 @@
         "width": 50,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 145,
-        "bossBrickPosition": {
-          "row": 6,
-          "column": 7
-        },
         "regenerationTime": 4663,
-        "regenerationPercentage": 0.52
+        "regenerationPercentage": 0.52,
+        "explosiveRadius": 145
       },
       "presentSystem": {
         "spawnProbability": 0.18,
@@ -1434,7 +1387,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 6.050000000000004,
+        "ballSpeed": 6.2,
         "scoreMultiplier": 1.4500000000000004,
         "lives": 3
       },
@@ -1465,7 +1418,7 @@
       "brickSystem": {
         "rows": 13,
         "columns": 14,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -1480,13 +1433,13 @@
         "width": 50,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 4496,
+        "regenerationPercentage": 0.53,
         "explosiveRadius": 150,
         "bossBrickPosition": {
           "row": 6,
           "column": 7
-        },
-        "regenerationTime": 4496,
-        "regenerationPercentage": 0.53
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.18,
@@ -1518,7 +1471,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 6.200000000000005,
+        "ballSpeed": 6.3,
         "scoreMultiplier": 1.4500000000000004,
         "lives": 3
       },
@@ -1564,13 +1517,13 @@
         "width": 50,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 4329,
+        "regenerationPercentage": 0.54,
         "explosiveRadius": 155,
         "bossBrickPosition": {
           "row": 7,
           "column": 7
-        },
-        "regenerationTime": 4329,
-        "regenerationPercentage": 0.54
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.18,
@@ -1602,7 +1555,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 6.350000000000005,
+        "ballSpeed": 6.4,
         "scoreMultiplier": 1.5000000000000004,
         "lives": 3
       },
@@ -1633,7 +1586,7 @@
       "brickSystem": {
         "rows": 14,
         "columns": 15,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_complex",
         "types": [
           "standard",
           "metal",
@@ -1648,11 +1601,6 @@
         "width": 46,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 160,
-        "bossBrickPosition": {
-          "row": 7,
-          "column": 7
-        },
         "regenerationTime": 4162,
         "regenerationPercentage": 0.55
       },
@@ -1686,7 +1634,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 6.500000000000005,
+        "ballSpeed": 6.47,
         "scoreMultiplier": 1.5000000000000004,
         "lives": 3
       },
@@ -1717,7 +1665,7 @@
       "brickSystem": {
         "rows": 15,
         "columns": 15,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -1732,13 +1680,9 @@
         "width": 46,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 165,
-        "bossBrickPosition": {
-          "row": 7,
-          "column": 7
-        },
         "regenerationTime": 3995,
-        "regenerationPercentage": 0.56
+        "regenerationPercentage": 0.56,
+        "explosiveRadius": 165
       },
       "presentSystem": {
         "spawnProbability": 0.16,
@@ -1770,7 +1714,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 6.650000000000006,
+        "ballSpeed": 6.54,
         "scoreMultiplier": 1.5500000000000005,
         "lives": 3
       },
@@ -1801,7 +1745,7 @@
       "brickSystem": {
         "rows": 15,
         "columns": 15,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -1816,13 +1760,13 @@
         "width": 46,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3828,
+        "regenerationPercentage": 0.5700000000000001,
         "explosiveRadius": 170,
         "bossBrickPosition": {
           "row": 7,
           "column": 7
-        },
-        "regenerationTime": 3828,
-        "regenerationPercentage": 0.5700000000000001
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.16,
@@ -1854,7 +1798,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 6.800000000000006,
+        "ballSpeed": 6.61,
         "scoreMultiplier": 1.5500000000000005,
         "lives": 3
       },
@@ -1885,7 +1829,7 @@
       "brickSystem": {
         "rows": 16,
         "columns": 16,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_extreme",
         "types": [
           "standard",
           "metal",
@@ -1900,11 +1844,6 @@
         "width": 43,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 175,
-        "bossBrickPosition": {
-          "row": 8,
-          "column": 8
-        },
         "regenerationTime": 3661,
         "regenerationPercentage": 0.5800000000000001
       },
@@ -1938,7 +1877,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 6.950000000000006,
+        "ballSpeed": 6.68,
         "scoreMultiplier": 1.6000000000000005,
         "lives": 3
       },
@@ -1969,7 +1908,7 @@
       "brickSystem": {
         "rows": 16,
         "columns": 16,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -1984,13 +1923,9 @@
         "width": 43,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 180,
-        "bossBrickPosition": {
-          "row": 8,
-          "column": 8
-        },
         "regenerationTime": 3494,
-        "regenerationPercentage": 0.5900000000000001
+        "regenerationPercentage": 0.5900000000000001,
+        "explosiveRadius": 180
       },
       "presentSystem": {
         "spawnProbability": 0.14,
@@ -2022,7 +1957,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 7.100000000000007,
+        "ballSpeed": 6.75,
         "scoreMultiplier": 1.6000000000000005,
         "lives": 3
       },
@@ -2053,7 +1988,7 @@
       "brickSystem": {
         "rows": 17,
         "columns": 16,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -2068,13 +2003,13 @@
         "width": 43,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 185,
         "bossBrickPosition": {
           "row": 8,
           "column": 8
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.14,
@@ -2106,7 +2041,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 7.250000000000007,
+        "ballSpeed": 6.82,
         "scoreMultiplier": 1.6500000000000006,
         "lives": 3
       },
@@ -2137,7 +2072,7 @@
       "brickSystem": {
         "rows": 17,
         "columns": 17,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_complex",
         "types": [
           "standard",
           "metal",
@@ -2152,11 +2087,6 @@
         "width": 40,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 190,
-        "bossBrickPosition": {
-          "row": 8,
-          "column": 8
-        },
         "regenerationTime": 3333,
         "regenerationPercentage": 0.6
       },
@@ -2190,7 +2120,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 7.4000000000000075,
+        "ballSpeed": 6.89,
         "scoreMultiplier": 1.6500000000000006,
         "lives": 3
       },
@@ -2221,7 +2151,7 @@
       "brickSystem": {
         "rows": 18,
         "columns": 17,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -2236,13 +2166,9 @@
         "width": 40,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 195,
-        "bossBrickPosition": {
-          "row": 9,
-          "column": 8
-        },
         "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        "regenerationPercentage": 0.6,
+        "explosiveRadius": 195
       },
       "presentSystem": {
         "spawnProbability": 0.12000000000000001,
@@ -2274,7 +2200,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 7.550000000000008,
+        "ballSpeed": 6.96,
         "scoreMultiplier": 1.7000000000000006,
         "lives": 3
       },
@@ -2305,7 +2231,7 @@
       "brickSystem": {
         "rows": 18,
         "columns": 17,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -2320,13 +2246,13 @@
         "width": 40,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 200,
         "bossBrickPosition": {
           "row": 9,
           "column": 8
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.12000000000000001,
@@ -2358,7 +2284,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 7.700000000000008,
+        "ballSpeed": 7.03,
         "scoreMultiplier": 1.7000000000000006,
         "lives": 3
       },
@@ -2404,13 +2330,13 @@
         "width": 38,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 205,
         "bossBrickPosition": {
           "row": 9,
           "column": 9
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.1,
@@ -2442,7 +2368,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 7.8500000000000085,
+        "ballSpeed": 7.1,
         "scoreMultiplier": 1.7500000000000007,
         "lives": 3
       },
@@ -2473,7 +2399,7 @@
       "brickSystem": {
         "rows": 19,
         "columns": 18,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_complex",
         "types": [
           "standard",
           "metal",
@@ -2488,11 +2414,6 @@
         "width": 38,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 210,
-        "bossBrickPosition": {
-          "row": 9,
-          "column": 9
-        },
         "regenerationTime": 3333,
         "regenerationPercentage": 0.6
       },
@@ -2526,7 +2447,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 8.000000000000009,
+        "ballSpeed": 7.17,
         "scoreMultiplier": 1.7500000000000007,
         "lives": 3
       },
@@ -2557,7 +2478,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 18,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -2572,13 +2493,9 @@
         "width": 38,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 215,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 9
-        },
         "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        "regenerationPercentage": 0.6,
+        "explosiveRadius": 215
       },
       "presentSystem": {
         "spawnProbability": 0.1,
@@ -2610,7 +2527,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 8.15000000000001,
+        "ballSpeed": 7.24,
         "scoreMultiplier": 1.8000000000000007,
         "lives": 3
       },
@@ -2641,7 +2558,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 19,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -2656,13 +2573,13 @@
         "width": 36,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 220,
         "bossBrickPosition": {
           "row": 10,
           "column": 9
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.08,
@@ -2694,7 +2611,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 8.30000000000001,
+        "ballSpeed": 7.31,
         "scoreMultiplier": 1.8000000000000007,
         "lives": 3
       },
@@ -2725,7 +2642,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 19,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_extreme",
         "types": [
           "standard",
           "metal",
@@ -2740,11 +2657,6 @@
         "width": 36,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 225,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 9
-        },
         "regenerationTime": 3333,
         "regenerationPercentage": 0.6
       },
@@ -2778,7 +2690,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 8.45000000000001,
+        "ballSpeed": 7.38,
         "scoreMultiplier": 1.8500000000000008,
         "lives": 3
       },
@@ -2809,7 +2721,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 19,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -2824,13 +2736,9 @@
         "width": 36,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 230,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 9
-        },
         "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        "regenerationPercentage": 0.6,
+        "explosiveRadius": 230
       },
       "presentSystem": {
         "spawnProbability": 0.08,
@@ -2862,7 +2770,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 8.60000000000001,
+        "ballSpeed": 7.45,
         "scoreMultiplier": 1.8500000000000008,
         "lives": 3
       },
@@ -2893,7 +2801,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -2908,13 +2816,13 @@
         "width": 34,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 235,
         "bossBrickPosition": {
           "row": 10,
           "column": 10
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.06,
@@ -2946,7 +2854,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 8.75000000000001,
+        "ballSpeed": 7.52,
         "scoreMultiplier": 1.9000000000000008,
         "lives": 3
       },
@@ -2977,7 +2885,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_complex",
         "types": [
           "standard",
           "metal",
@@ -2992,11 +2900,6 @@
         "width": 34,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 240,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 10
-        },
         "regenerationTime": 3333,
         "regenerationPercentage": 0.6
       },
@@ -3030,7 +2933,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 8.900000000000011,
+        "ballSpeed": 7.59,
         "scoreMultiplier": 1.9000000000000008,
         "lives": 3
       },
@@ -3061,7 +2964,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -3076,13 +2979,9 @@
         "width": 34,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 245,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 10
-        },
         "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        "regenerationPercentage": 0.6,
+        "explosiveRadius": 245
       },
       "presentSystem": {
         "spawnProbability": 0.06,
@@ -3114,7 +3013,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 9.050000000000011,
+        "ballSpeed": 7.66,
         "scoreMultiplier": 1.9500000000000008,
         "lives": 3
       },
@@ -3145,7 +3044,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -3160,13 +3059,13 @@
         "width": 34,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 250,
         "bossBrickPosition": {
           "row": 10,
           "column": 10
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3198,7 +3097,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 9.200000000000012,
+        "ballSpeed": 7.73,
         "scoreMultiplier": 1.9500000000000008,
         "lives": 3
       },
@@ -3244,13 +3143,13 @@
         "width": 34,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 255,
         "bossBrickPosition": {
           "row": 10,
           "column": 10
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3282,7 +3181,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 9.350000000000012,
+        "ballSpeed": 7.8,
         "scoreMultiplier": 2.000000000000001,
         "lives": 3
       },
@@ -3313,7 +3212,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_complex",
         "types": [
           "standard",
           "metal",
@@ -3328,11 +3227,6 @@
         "width": 34,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 260,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 10
-        },
         "regenerationTime": 3333,
         "regenerationPercentage": 0.6
       },
@@ -3366,7 +3260,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 9.500000000000012,
+        "ballSpeed": 7.87,
         "scoreMultiplier": 2.000000000000001,
         "lives": 3
       },
@@ -3397,7 +3291,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -3412,13 +3306,9 @@
         "width": 34,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 265,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 10
-        },
         "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        "regenerationPercentage": 0.6,
+        "explosiveRadius": 265
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3450,7 +3340,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 9.650000000000013,
+        "ballSpeed": 7.94,
         "scoreMultiplier": 2.0500000000000007,
         "lives": 3
       },
@@ -3481,7 +3371,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -3496,13 +3386,13 @@
         "width": 34,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 270,
         "bossBrickPosition": {
           "row": 10,
           "column": 10
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3534,7 +3424,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 9.800000000000013,
+        "ballSpeed": 8.01,
         "scoreMultiplier": 2.0500000000000007,
         "lives": 3
       },
@@ -3565,7 +3455,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_extreme",
         "types": [
           "standard",
           "metal",
@@ -3580,11 +3470,6 @@
         "width": 34,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 275,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 10
-        },
         "regenerationTime": 3333,
         "regenerationPercentage": 0.6
       },
@@ -3618,7 +3503,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 9.950000000000014,
+        "ballSpeed": 8.08,
         "scoreMultiplier": 2.1000000000000005,
         "lives": 3
       },
@@ -3649,7 +3534,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -3664,13 +3549,9 @@
         "width": 34,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 280,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 10
-        },
         "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        "regenerationPercentage": 0.6,
+        "explosiveRadius": 280
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3702,7 +3583,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 10.100000000000014,
+        "ballSpeed": 8.15,
         "scoreMultiplier": 2.1000000000000005,
         "lives": 3
       },
@@ -3733,7 +3614,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -3748,13 +3629,13 @@
         "width": 34,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 285,
         "bossBrickPosition": {
           "row": 10,
           "column": 10
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3786,7 +3667,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 10.250000000000014,
+        "ballSpeed": 8.22,
         "scoreMultiplier": 2.1500000000000004,
         "lives": 3
       },
@@ -3817,7 +3698,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "procedural_complex",
         "types": [
           "standard",
           "metal",
@@ -3832,11 +3713,6 @@
         "width": 34,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 290,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 10
-        },
         "regenerationTime": 3333,
         "regenerationPercentage": 0.6
       },
@@ -3870,7 +3746,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 10.400000000000015,
+        "ballSpeed": 8.29,
         "scoreMultiplier": 2.1500000000000004,
         "lives": 3
       },
@@ -3901,7 +3777,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "fortress",
         "types": [
           "standard",
           "metal",
@@ -3916,13 +3792,9 @@
         "width": 34,
         "height": 25,
         "padding": 4,
-        "explosiveRadius": 295,
-        "bossBrickPosition": {
-          "row": 10,
-          "column": 10
-        },
         "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        "regenerationPercentage": 0.6,
+        "explosiveRadius": 295
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -3954,7 +3826,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 10.550000000000015,
+        "ballSpeed": 8.36,
         "scoreMultiplier": 2.2,
         "lives": 3
       },
@@ -3985,7 +3857,7 @@
       "brickSystem": {
         "rows": 20,
         "columns": 20,
-        "pattern": "ultimate_fortress",
+        "pattern": "boss_fortress",
         "types": [
           "standard",
           "metal",
@@ -4000,13 +3872,13 @@
         "width": 34,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 300,
         "bossBrickPosition": {
           "row": 10,
           "column": 10
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -4038,7 +3910,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 10.700000000000015,
+        "ballSpeed": 8.43,
         "scoreMultiplier": 2.2,
         "lives": 3
       },
@@ -4084,13 +3956,13 @@
         "width": 34,
         "height": 25,
         "padding": 4,
+        "regenerationTime": 3333,
+        "regenerationPercentage": 0.6,
         "explosiveRadius": 305,
         "bossBrickPosition": {
           "row": 10,
           "column": 10
-        },
-        "regenerationTime": 3333,
-        "regenerationPercentage": 0.6
+        }
       },
       "presentSystem": {
         "spawnProbability": 0.05,
@@ -4122,7 +3994,7 @@
         }
       },
       "gameBalance": {
-        "ballSpeed": 10.850000000000016,
+        "ballSpeed": 8.5,
         "scoreMultiplier": 2.25,
         "lives": 3
       },
@@ -4162,7 +4034,7 @@
         "max": 20
       },
       "ballSpeed": {
-        "base": 10.850000000000016,
+        "base": 8.5,
         "increment": 0.2,
         "max": 15
       },

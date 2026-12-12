@@ -1,8 +1,8 @@
 {
   "energySystem": {
     "thresholds": {
-      "speedPenaltyThreshold": 0.30,
-      "consumptionReductionThreshold": 0.70
+      "speedPenaltyThreshold": 0.40,
+      "consumptionReductionThreshold": 0.50
     },
     "penalties": {
       "speedPenaltyAmount": 0.50,
@@ -14,8 +14,8 @@
     "baseConfig": {
       "maxEnergy": 130,
       "baseConsumptionRate": 0.015,
-      "maxRecoveryRate": 0.1,
-      "recoveryCurveSteepness": 1.4
+      "maxRecoveryRate": 0.045,
+      "recoveryCurveSteepness": 1.5
     },
     "ui": {
       "energyBarEnabled": true,
@@ -24,8 +24,10 @@
   },
   "paddle": {
     "maxSpeed": 10,
-    "acceleration": 0.9,
-    "friction": 0.1
+    "keyboardMaxSpeed": 10,
+    "acceleration": 0.1,
+    "keyboardAcceleration": 0.35,
+    "friction": 0.50
   },
   "ball": {
     "baseSpeed": 2

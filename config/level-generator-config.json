@@ -42,7 +42,7 @@
       }
     },
     "gameBalance": {
-      "ballSpeed": 3.5,
+      "ballSpeed": 4.5,
       "scoreMultiplier": 1.0,
       "lives": 3
     },
@@ -73,7 +73,9 @@
       "unlockDiamondAt": 10
     },
     "gameBalance": {
-      "ballSpeedIncrement": 0.15,
+      "ballSpeedIncrement": 0.10,
+      "lateSpeedIncrement": 0.07,
+      "lateSpeedAfter": 20,
       "speedIncrementFrequency": 1,
       "maxBallSpeed": 12.0,
       "scoreMultiplierIncrement": 0.05,
@@ -82,6 +84,7 @@
       "presentSpawnDecrementFrequency": 3,
       "minPresentSpawnProbability": 0.05
     },
+    "remixPatterns": ["procedural_complex", "fortress", "boss_fortress", "procedural_extreme", "fortress", "boss_fortress", "procedural_complex", "fortress", "boss_fortress", "ultimate_fortress"],
     "patterns": [
       { "level": 1, "pattern": "solid" },
       { "level": 2, "pattern": "checkerboard" },

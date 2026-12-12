@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jungle Arkanoid — Board mockup</title>
+<link rel="stylesheet" href="mockup.css">
+<main class="play">
+  <header class="hud">
+    <span>12 bricks left</span>
+    <span>3 lives</span>
+  </header>
+  <svg class="board" viewBox="0 0 600 600" role="img" aria-label="A jungle board with two marked bricks and the ball resting on the center paddle">
+    <g fill="var(--jade)" stroke="var(--canopy)" stroke-width="2">
+      <rect x="56" y="128" width="88" height="24" rx="3"/>
+      <rect x="156" y="128" width="88" height="24" rx="3"/>
+      <rect x="256" y="128" width="88" height="24" rx="3"/>
+      <rect x="356" y="128" width="88" height="24" rx="3"/>
+      <rect x="106" y="170" width="88" height="24" rx="3"/>
+      <rect x="206" y="170" width="88" height="24" rx="3"/>
+      <rect x="306" y="170" width="88" height="24" rx="3"/>
+      <rect x="406" y="170" width="88" height="24" rx="3"/>
+      <rect x="106" y="212" width="88" height="24" rx="3"/>
+      <rect x="406" y="212" width="88" height="24" rx="3"/>
+    </g>
+    <g fill="var(--amber)" stroke="var(--canopy)" stroke-width="2">
+      <rect x="456" y="128" width="88" height="24" rx="3"/>
+      <rect x="256" y="212" width="88" height="24" rx="3"/>
+    </g>
+    <path d="M500 132l8 8-8 8-8-8zM300 216l8 8-8 8-8-8z" fill="var(--canopy)"/>
+    <g fill="var(--parchment)" stroke="var(--canopy)" stroke-width="2">
+      <circle cx="300" cy="546" r="8"/>
+      <rect x="256" y="555" width="88" height="12" rx="4"/>
+    </g>
+  </svg>
+  <div class="controls">
+    <button class="action" type="button">Serve</button>
+    <p>Move with ← → or mouse. Serve with Space.</p>
+  </div>
+  <p>◆ Marked bricks drop a paddle-widening present.</p>
+</main>
+</html>

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "name": "halfway right paddle return preserves speed at 22.5 degrees",
+      "type": "ball-step",
+      "state": {
+        "canvas": { "width": 900, "height": 900 },
+        "ball": { "x": 425, "y": 825, "radius": 10, "dx": 0, "dy": 4 },
+        "paddle": { "x": 350, "y": 837, "width": 100, "height": 18 },
+        "bricks": []
+      },
+      "expect": [
+        { "path": "ball.dx", "op": "approx", "value": 1.53073373, "tolerance": 0.00001 },
+        { "path": "ball.dy", "op": "approx", "value": -3.69551813, "tolerance": 0.00001 }
+      ]
+    }
+  ]
+}

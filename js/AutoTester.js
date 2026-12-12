@@ -384,17 +384,7 @@ export class AutoTester {
             console.warn('AutoTester: levelManager.startAtLevel is not available');
         }
 
-        // Launch ball after short delay
-        setTimeout(() => {
-            if (this.game.gameState === 'playing' && !this.game.ballLaunched) {
-                this.game.ballLaunched = true;
-                const ballSpeed = 4;
-                if (this.game.balls && this.game.balls.length > 0) {
-                    this.game.balls[0].dx = ballSpeed;
-                    this.game.balls[0].dy = -ballSpeed;
-                }
-            }
-        }, 1000);
+        setTimeout(() => this.game.tryServe(), 1000);
     }
 
     /**

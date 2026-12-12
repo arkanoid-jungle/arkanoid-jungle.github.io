@@ -33,7 +33,7 @@ export class EnergySystem {
         this.configManager = configManager;
 
         // Load configuration asynchronously
-        this.initializeConfig();
+        this.ready = this.initializeConfig();
 
         // State tracking
         this.isMoving = false;
@@ -65,10 +65,11 @@ export class EnergySystem {
     async initializeConfig() {
         try {
             await this.configManager.initialize();
-            this.updateLevelConfig();
 
             // Also try to load the legacy energy config for backward compatibility
             await this.loadLegacyConfig();
+            this.updateLevelConfig();
+            this.reset();
 
             this.initialized = true;
             console.log('Energy configuration loaded successfully');
@@ -105,14 +106,15 @@ export class EnergySystem {
     applyLevelConfig() {
         if (this.levelConfig) {
             // Apply level-specific multipliers
-            const globalDefaults = this.configManager.getGlobalDefaults('energySystem') || {};
+            const defaults = this.configManager.getGlobalDefaults('energySystem') || {};
+            const base = this.configFile?.energySystem?.baseConfig;
 
             if (this.levelConfig.consumptionRateMultiplier) {
-                this.config.baseConsumptionRate = (globalDefaults.baseConsumptionRate || 0.08) * this.levelConfig.consumptionRateMultiplier;
+                this.config.baseConsumptionRate = (base?.baseConsumptionRate ?? defaults.baseConsumptionRate ?? 0.08) * this.levelConfig.consumptionRateMultiplier;
             }
 
             if (this.levelConfig.recoveryRateMultiplier) {
-                this.config.maxRecoveryRate = (globalDefaults.maxRecoveryRate || 0.12) * this.levelConfig.recoveryRateMultiplier;
+                this.config.maxRecoveryRate = (base?.maxRecoveryRate ?? defaults.maxRecoveryRate ?? 0.12) * this.levelConfig.recoveryRateMultiplier;
             }
 
             // Apply level-specific thresholds if available
@@ -134,27 +136,27 @@ export class EnergySystem {
 
         // Apply thresholds
         if (config.thresholds) {
-            this.config.speedPenaltyThreshold = config.thresholds.speedPenaltyThreshold || this.config.speedPenaltyThreshold;
-            this.config.consumptionReductionThreshold = config.thresholds.consumptionReductionThreshold || this.config.consumptionReductionThreshold;
+            this.config.speedPenaltyThreshold = config.thresholds.speedPenaltyThreshold ?? this.config.speedPenaltyThreshold;
+            this.config.consumptionReductionThreshold = config.thresholds.consumptionReductionThreshold ?? this.config.consumptionReductionThreshold;
         }
 
         // Apply penalties
         if (config.penalties) {
-            this.config.speedPenaltyAmount = config.penalties.speedPenaltyAmount || this.config.speedPenaltyAmount;
-            this.config.tiredConsumptionPenalty = config.penalties.tiredConsumptionPenalty || this.config.tiredConsumptionPenalty;
+            this.config.speedPenaltyAmount = config.penalties.speedPenaltyAmount ?? this.config.speedPenaltyAmount;
+            this.config.tiredConsumptionPenalty = config.penalties.tiredConsumptionPenalty ?? this.config.tiredConsumptionPenalty;
         }
 
         // Apply bonuses
         if (config.bonuses) {
-            this.config.highEnergyEfficiency = config.bonuses.highEnergyEfficiency || this.config.highEnergyEfficiency;
+            this.config.highEnergyEfficiency = config.bonuses.highEnergyEfficiency ?? this.config.highEnergyEfficiency;
         }
 
         // Apply base config
         if (config.baseConfig) {
-            this.config.maxEnergy = config.baseConfig.maxEnergy || this.config.maxEnergy;
-            this.config.baseConsumptionRate = config.baseConfig.baseConsumptionRate || this.config.baseConsumptionRate;
-            this.config.maxRecoveryRate = config.baseConfig.maxRecoveryRate || this.config.maxRecoveryRate;
-            this.config.recoveryCurveSteepness = config.baseConfig.recoveryCurveSteepness || this.config.recoveryCurveSteepness;
+            this.config.maxEnergy = config.baseConfig.maxEnergy ?? this.config.maxEnergy;
+            this.config.baseConsumptionRate = config.baseConfig.baseConsumptionRate ?? this.config.baseConsumptionRate;
+            this.config.maxRecoveryRate = config.baseConfig.maxRecoveryRate ?? this.config.maxRecoveryRate;
+            this.config.recoveryCurveSteepness = config.baseConfig.recoveryCurveSteepness ?? this.config.recoveryCurveSteepness;
         }
 
         // Apply UI settings

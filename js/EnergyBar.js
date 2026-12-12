@@ -19,7 +19,7 @@ export class EnergyBar {
         this.currentDisplayEnergy += (targetPercentage - this.currentDisplayEnergy) * 0.1;
 
         // Update warning state
-        this.showWarning = energySystem.getEnergyPercentage() <= 0.15;
+        this.showWarning = energySystem.energyState === 'tired';
         this.pulseAnimation += deltaTime * 0.005;
     }
 
@@ -77,10 +77,10 @@ export class EnergyBar {
         ctx.fillText(stateText, this.x + this.width / 2, this.y + this.height + 15);
 
         // Draw speed penalty indicator if active
-        if (energySystem.getEnergyPercentage() <= 0.15) {
+        if (energySystem.energyState === 'tired') {
             ctx.fillStyle = '#FF6B6B';
             ctx.font = 'bold 10px Arial';
-            ctx.fillText('SLOW', this.x + this.width / 2, this.y - 10);
+            ctx.fillText('SLOW', this.x + this.width + 26, this.y + this.height / 2);
         }
 
         ctx.restore();
@@ -91,7 +91,8 @@ export class EnergyBar {
             'struggling': 'Struggling',
             'tired': 'Tired',
             'normal': 'Normal',
-            'energized': 'Energized'
+            'energized': 'Energized',
+            'peak': 'Peak'
         };
         return stateMap[state] || 'Unknown';
     }

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Jungle Arkanoid · developer mode</title>
+    <!-- Backward-compatible developer entry: the campaign lives in index.html; debug=1 opts into developer mode.
+         Keeps the query (level, guide) and hash. -->
+    <script>
+        (function () {
+            var query = new URLSearchParams(location.search);
+            query.set('debug', '1');
+            location.replace('./?' + query.toString().replace(/=(?=&|$)/g, '') + location.hash);
+        })();
+    </script>
+    <noscript><meta http-equiv="refresh" content="0; url=./?debug=1"></noscript>
+</head>
+<body>
+    <p><a href="./?debug=1">Open Jungle Arkanoid in developer mode</a></p>
+</body>
+</html>

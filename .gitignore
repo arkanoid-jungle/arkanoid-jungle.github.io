@@ -3,5 +3,12 @@
 .idea/
 /*.*
 /.*
+!/dev.html
+!/prototype.html
+!/serve.json
+!/MISSION.md
 /assets
 /mcp-logger
+
+!/images/jungle-bricks.png
+!/.github/

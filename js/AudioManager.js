@@ -69,7 +69,9 @@ export class AudioManager {
     playSound(frequency = 440, duration = 100) {
         if (!this.soundEnabled) return;
         
-        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this.context ??= new (window.AudioContext || window.webkitAudioContext)();
+        const audioContext = this.context;
+        if (audioContext.state === 'suspended') audioContext.resume();
         const oscillator = audioContext.createOscillator();
         const gainNode = audioContext.createGain();
         

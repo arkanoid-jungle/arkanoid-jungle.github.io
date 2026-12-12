@@ -1,4 +1,9 @@
+import { boardSpecials, drawField } from './campaign-specials.js';
+import { openingBoards } from './opening-boards.js';
+import { brickLayout } from './brick-layout.js';
+import { setMovingSpeed } from './ball-physics.js';
 import { Brick } from './Brick.js';
+import { variantGrid } from './brick-art.js';
 import { configManager } from './ConfigManager.js';
 
 export class LevelManager {
@@ -50,7 +55,9 @@ export class LevelManager {
 
         this.bricks = [];
         this.bricksDestroyed = 0;
-        this.levelStartTime = Date.now();
+        this.totalBricks = 0;
+        this.levelStartTime = this.game.simulationTime;
+        this.startingLives = this.game.lives.lives;
         this.levelState = 'playing';
         this.specialBrickEffects = [];
         this.transitionTimer = 0;
@@ -73,33 +80,19 @@ export class LevelManager {
     generateBricks() {
         const config = this.levelConfig;
         const brickSystemConfig = config.brickSystem || {};
-        const globalDefaults = this.configManager.getGlobalDefaults('brickSystem') || {};
+        const { rows, columns, brickWidth, brickHeight, brickPadding, brickOffsetTop, brickOffsetLeft } =
+            brickLayout(this.game.canvas, brickSystemConfig, this.game.config?.brickSystem);
 
-        // Use relative sizing based on canvas dimensions
-        const canvasWidth = this.game.canvas.width;
-        const canvasHeight = this.game.canvas.height;
-        const wallThickness = canvasWidth * 0.011; // Same as in Game.js
-
-        // Use configuration values or fall back to defaults (with relative sizing)
-        const gameConfig = this.game.config?.brickSystem || {};
-        const maxBrickWidth = brickSystemConfig.maxWidth || gameConfig.maxWidth || (canvasWidth * 0.083); // 75px at 900px = 8.3%
-        const brickHeight = brickSystemConfig.height || gameConfig.height || (canvasHeight * 0.028); // 25px at 900px = 2.8%
-        const brickPadding = brickSystemConfig.padding || gameConfig.padding || (canvasWidth * 0.004); // 4px at 900px = 0.4%
-        const columns = brickSystemConfig.columns || 10;
-        const rows = brickSystemConfig.rows || 6;
-
-        // Calculate layout with consistent spacing
-        const availableWidth = canvasWidth - (wallThickness * 2); // Account for walls
-        const totalPaddingWidth = (columns + 1) * brickPadding; // Include left and right margins
-        const availableBrickWidth = availableWidth - totalPaddingWidth;
-        
-        // Calculate brick width: use smaller of maxWidth or stretched width
-        const stretchedBrickWidth = availableBrickWidth / columns;
-        const brickWidth = Math.min(maxBrickWidth, stretchedBrickWidth);
-        
-        // Left offset includes wall thickness plus one padding unit
-        const brickOffsetLeft = wallThickness + brickPadding;
-        const brickOffsetTop = canvasHeight * 0.111; // 100px at 900px = 11.1%
+        const bottom = brickOffsetTop + rows * (brickHeight + brickPadding) - brickPadding;
+        this.specials = boardSpecials(this.currentLevel, columns, rows, this.game.canvas, bottom);
+        const opening = openingBoards[this.currentLevel];
+        const layout = opening?.rows;
+        if (layout && (layout.length !== rows || layout.some(row => row.length !== columns))) {
+            throw new Error('Opening board dimensions disagree with level ' + this.currentLevel);
+        }
+        const fixedConfig = { ...brickSystemConfig, durabilityBonusChance: 0, maxDurability: 2 };
+        // Display only: a stable art variant per slot (no RNG, no effect on play).
+        const variants = variantGrid(this.currentLevel, rows, columns);
 
         // Create brick grid
         for (let c = 0; c < columns; c++) {
@@ -108,13 +101,21 @@ export class LevelManager {
                 const brickX = c * (brickWidth + brickPadding) + brickOffsetLeft;
                 const brickY = r * (brickHeight + brickPadding) + brickOffsetTop;
 
-                // Determine brick type based on pattern and configuration
-                const brickType = this.determineBrickType(c, r, config);
-
-                const brick = new Brick(brickX, brickY, brickWidth, brickHeight, brickType, r, this.currentLevel, brickSystemConfig);
+                const cell = layout?.[r][c];
+                const override = this.specials.cells.get(r * columns + c);
+                const brickType = override ?? (layout ? (cell === 'm' ? 'metal' : 'standard') : this.determineBrickType(c, r, config));
+                const brick = new Brick(brickX, brickY, brickWidth, brickHeight, brickType, r,
+                    this.currentLevel, layout || override ? fixedConfig : brickSystemConfig);
+                if (override === 'explosive') {
+                    brick.chain = true;
+                    brick.explosionRadius = Math.max(brickWidth, brickHeight) + brickPadding + 1;
+                }
+                brick.variant = variants[r * columns + c];
+                brick.destroyed = cell === '.';
+                if (cell === '*') brick.gift = 'EXPAND_PADDLE';
                 this.bricks[c][r] = brick;
 
-                if (!brick.destroyed) {
+                if (!brick.destroyed && brick.type !== 'gate') {
                     this.totalBricks++;
                 }
             }
@@ -303,24 +304,19 @@ export class LevelManager {
         return 'standard';
     }
 
+    get tip() {
+        return openingBoards[this.currentLevel]?.tip ?? this.specials?.tip ?? this.levelConfig?.description;
+    }
+
+    get ballSpeed() {
+        const base = this.levelConfig?.gameBalance?.ballSpeed
+            ?? this.configManager.getGlobalDefaults('gameBalance')?.baseBallSpeed ?? 4;
+        return base * this.game.presentSystem.speedFactor;
+    }
+
     updateBallSpeed() {
-        if (this.game.balls && this.game.balls.length > 0) {
-            const gameBalanceConfig = this.levelConfig.gameBalance || {};
-            const globalDefaults = this.configManager.getGlobalDefaults('gameBalance') || {};
-            const baseSpeed = globalDefaults.baseBallSpeed || 4.0;
-            const ballSpeed = gameBalanceConfig.ballSpeed || baseSpeed;
-
-            const speedMultiplier = ballSpeed / baseSpeed;
-
-            this.game.balls.forEach(ball => {
-                const currentSpeed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
-                if (currentSpeed > 0) {
-                    const targetSpeed = baseSpeed * speedMultiplier;
-                    ball.dx = (ball.dx / currentSpeed) * targetSpeed;
-                    ball.dy = (ball.dy / currentSpeed) * targetSpeed;
-                }
-            });
-        }
+        const speed = this.ballSpeed;
+        for (const ball of this.game.balls) setMovingSpeed(ball, speed);
     }
 
     update(deltaTime) {
@@ -339,7 +335,11 @@ export class LevelManager {
                 const brick = this.bricks[c][r];
                 brick.update(deltaTime);
 
-                if (!brick.destroyed) {
+                if (brick.veiled && !brick.destroyed) {
+                    brick.revealed = this.game.balls.some(ball =>
+                        Math.hypot(ball.x - brick.x - brick.width / 2, ball.y - brick.y - brick.height / 2) < brick.width + 65);
+                }
+                if (!brick.destroyed && brick.type !== 'gate') {
                     activeBricks++;
                 }
             }
@@ -368,43 +368,27 @@ export class LevelManager {
         }
     }
 
-    updateSpecialEffects(deltaTime) {
-        // Handle explosive chain reactions
-        this.specialBrickEffects = this.specialBrickEffects.filter(effect => {
-            if (effect.type === 'explosion') {
-                // Check for bricks in explosion radius
-                for (let c = 0; c < this.bricks.length; c++) {
-                    for (let r = 0; r < this.bricks[c].length; r++) {
-                        const brick = this.bricks[c][r];
-                        if (brick.destroyed || brick.type === 'explosive') continue;
-
-                        const dx = (brick.x + brick.width / 2) - effect.x;
-                        const dy = (brick.y + brick.height / 2) - effect.y;
-                        const distance = Math.sqrt(dx * dx + dy * dy);
-
-                        if (distance <= effect.radius) {
-                            const destroyed = brick.hit();
-                            if (destroyed) {
-                                this.onBrickDestroyed(brick);
-
-                                // Chain reaction for explosive bricks
-                                if (brick.type === 'explosive') {
-                                    this.createExplosion(brick.x + brick.width / 2,
-                                                       brick.y + brick.height / 2);
-                                }
-                            }
-                        }
-                    }
+    updateSpecialEffects() {
+        // Detonations triggered by this batch run on the next step. A spent tile cannot fire again.
+        if (!this.specialBrickEffects.length) return;
+        const batch = this.specialBrickEffects;
+        this.specialBrickEffects = [];
+        for (const effect of batch) {
+            for (const column of this.bricks) {
+                for (const brick of column) {
+                    if (brick.destroyed || brick.type === 'gate') continue;
+                    if (brick.type === 'explosive' && !brick.chain) continue;
+                    const dx = brick.x + brick.width / 2 - effect.x;
+                    const dy = brick.y + brick.height / 2 - effect.y;
+                    if (Math.hypot(dx, dy) <= effect.radius && brick.hit()) this.onBrickDestroyed(brick);
                 }
-                return false; // Remove explosion effect after processing
             }
-            return true;
-        });
+        }
     }
 
     updateMovingRows(deltaTime) {
         const moveSpeed = 0.5; // pixels per frame
-        const moveDirection = Math.sin(Date.now() * 0.001) > 0 ? 1 : -1;
+        const moveDirection = Math.sin(this.game.simulationTime * 0.001) > 0 ? 1 : -1;
 
         for (let c = 0; c < this.bricks.length; c++) {
             for (let r = 0; r < this.bricks[c].length; r++) {
@@ -422,6 +406,13 @@ export class LevelManager {
     }
 
     onBrickDestroyed(brick) {
+        if (brick.type === 'switch') {
+            for (const column of this.bricks) {
+                for (const tile of column) {
+                    if (tile.type === 'gate') tile.destroy();
+                }
+            }
+        }
         this.bricksDestroyed++;
         this.stats.totalBricksDestroyed++;
 
@@ -435,19 +426,17 @@ export class LevelManager {
         if (this.game.presentSystem) {
             this.game.presentSystem.spawnPresent(
                 brick.x + brick.width / 2 - 15,
-                brick.y + brick.height / 2
+                brick.y + brick.height / 2,
+                brick.gift
             );
         }
 
         // Add score
         this.game.score.addPoints(brick.getPoints());
 
-        // Check for special effects
-        const specialEffect = brick.destroy();
-        if (specialEffect) {
-            if (specialEffect.explosive) {
-                this.createExplosion(specialEffect.x, specialEffect.y, specialEffect.radius);
-            }
+        if (!brick.destroyed) brick.destroy();
+        if (brick.type === 'explosive') {
+            this.createExplosion(brick.x + brick.width / 2, brick.y + brick.height / 2, brick.explosionRadius);
         }
     }
 
@@ -467,13 +456,13 @@ export class LevelManager {
 
     completeLevel() {
         this.levelState = 'completed';
-        this.levelCompletedTime = Date.now();
+        this.levelCompletedTime = this.game.simulationTime;
         const levelTime = this.levelCompletedTime - this.levelStartTime;
         this.stats.totalTimeSpent += levelTime;
         this.stats.levelsCompleted++;
 
         // Check for perfect level (no lives lost)
-        if (this.game.lives.lives === this.game.lives.maxLives) {
+        if (this.game.lives.lives === this.startingLives) {
             this.stats.perfectLevels++;
             // Bonus points for perfect level
             this.game.score.addPoints(1000 * this.currentLevel);
@@ -510,8 +499,6 @@ export class LevelManager {
 
         this.game.score.addPoints(timeBonus + perfectBonus);
 
-        // Show victory screen
-        this.showGameComplete();
     }
 
     showLevelIntro() {
@@ -536,26 +523,13 @@ export class LevelManager {
         }
     }
 
-    showGameComplete() {
-        const victoryText = 'Congratulations! All Levels Complete!';
-        const scoreText = `Final Score: ${this.game.score.score}`;
-
-        // Display on game canvas
-        setTimeout(() => {
-            if (this.game.presentSystem) {
-                this.game.presentSystem.showEffectNotification(victoryText, '#FFD700');
-                setTimeout(() => {
-                    this.game.presentSystem.showEffectNotification(scoreText, '#32CD32');
-                }, 1000);
-            }
-        }, 1000);
-    }
-
     draw(ctx) {
         // Don't draw anything if level is not initialized yet
         if (!this.levelInitialized || this.bricks.length === 0) {
             return;
         }
+
+        drawField(ctx, this.specials?.field, this.game.simulationTime);
 
         // Draw all bricks
         for (let c = 0; c < this.bricks.length; c++) {
@@ -632,7 +606,7 @@ export class LevelManager {
         ctx.fillText(`Level: ${this.currentLevel}`, levelX, levelY);
 
         // Draw progress bar
-        const progress = this.bricksDestroyed / this.totalBricks;
+        const progress = this.totalBricks ? Math.min(1, this.bricksDestroyed / this.totalBricks) : 0;
         const barWidth = canvasWidth * 0.222; // 200px at 900px = 22.2%
         const barHeight = canvasHeight * 0.011; // 10px at 900px = 1.1%
         const barX = canvasWidth * 0.022; // 20px at 900px = 2.2%

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 
 /**
  * Level Generator Script for Jungle Arkanoid
@@ -17,6 +17,7 @@ const GLOBAL_DEFAULTS = CONFIG.globalDefaults;
 const PROGRESSION_RULES = CONFIG.progression;
 const COLOR_THEMES = CONFIG.colorThemes;
 const REGENERATION_CONFIG = CONFIG.regeneration;
+const CONFIG_DIR = __dirname;
 
 // Legacy constant for backward compatibility (now from config)
 const _BASE_LEVEL_CONFIG_LEGACY = BASE_LEVEL_CONFIG;
@@ -53,6 +54,8 @@ class LevelGenerator {
    * Get pattern for a given level
    */
   getPatternForLevel(level) {
+    const remix = PROGRESSION_RULES.remixPatterns;
+    if (level > 10 && remix?.length) return remix[(level - 11) % remix.length];
     for (let i = PROGRESSION_RULES.patterns.length - 1; i >= 0; i--) {
       if (level >= PROGRESSION_RULES.patterns[i].level) {
         return PROGRESSION_RULES.patterns[i].pattern;
@@ -178,6 +181,7 @@ class LevelGenerator {
       rules.baseDurabilityBonusChance + (rules.maxDurabilityBonusChance - rules.baseDurabilityBonusChance) * bonusChanceProgress
     );
 
+    delete level.brickSystem.explosiveRadius;
     // Add special brick properties
     if (levelNumber >= 5 && level.brickSystem.pattern.includes("fortress")) {
       level.brickSystem.explosiveRadius = 80 + (levelNumber - 5) * 5;
@@ -195,6 +199,7 @@ class LevelGenerator {
       );
     }
 
+    delete level.brickSystem.bossBrickPosition;
     // Boss brick position for certain patterns
     if (level.brickSystem.pattern === "boss_fortress" || level.brickSystem.pattern === "ultimate_fortress") {
       level.brickSystem.bossBrickPosition = {
@@ -218,10 +223,9 @@ class LevelGenerator {
 
     // Increase ball speed
     if (levelNumber % rules.speedIncrementFrequency === 0) {
-      level.gameBalance.ballSpeed = Math.min(
-        rules.maxBallSpeed,
-        level.gameBalance.ballSpeed + rules.ballSpeedIncrement
-      );
+      const increment = levelNumber > rules.lateSpeedAfter ? rules.lateSpeedIncrement : rules.ballSpeedIncrement;
+      level.gameBalance.ballSpeed = Math.min(rules.maxBallSpeed,
+        Number((level.gameBalance.ballSpeed + increment).toFixed(2)));
     }
 
     // Increase score multiplier
@@ -437,8 +441,9 @@ class LevelGenerator {
     };
 
     const jsonString = JSON.stringify(output, null, 2);
-    fs.writeFileSync(filename, jsonString, 'utf8');
-    console.log(`Levels saved to ${filename}`);
+    const outputPath = path.resolve(CONFIG_DIR, filename);
+    fs.writeFileSync(outputPath, jsonString, 'utf8');
+    console.log(`Levels saved to ${path.relative(process.cwd(), outputPath)}`);
   }
 
   /**
@@ -458,8 +463,9 @@ class LevelGenerator {
     };
 
     const jsonString = JSON.stringify(output, null, 2);
-    fs.writeFileSync(filename, jsonString, 'utf8');
-    console.log(`Base level configuration saved to ${filename}`);
+    const outputPath = path.resolve(CONFIG_DIR, filename);
+    fs.writeFileSync(outputPath, jsonString, 'utf8');
+    console.log(`Base level configuration saved to ${path.relative(process.cwd(), outputPath)}`);
   }
 }
 
@@ -470,9 +476,6 @@ function main() {
   console.log("🎮 Jungle Arkanoid Level Generator");
   console.log("=====================================");
 
-  // Save base configuration
-  generator.saveBaseLevel("base-level-config.json");
-
   // Generate all levels
   const levels = generator.generateAllLevels();
 
@@ -481,9 +484,8 @@ function main() {
 
   console.log("\n✅ Level generation complete!");
   console.log(`📁 Generated ${generator.maxLevel} levels`);
-  console.log("📄 Files created:");
-  console.log("   - base-level-config.json (template configuration)");
-  console.log("   - generated-levels.json (full level set)");
+  console.log("📄 File created:");
+  console.log("   - level-difficulty.json (full level set)");
 
   // Show some statistics
   console.log("\n📊 Generation Statistics:");

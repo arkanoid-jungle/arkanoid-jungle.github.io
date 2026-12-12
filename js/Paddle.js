@@ -5,14 +5,20 @@ export class Paddle {
         this.width = width;
         this.height = height;
         this.velocity = 0;
-        
+
         // Load from config or use defaults
         const paddleConfig = config?.paddle || {};
         this.acceleration = paddleConfig.acceleration || 0.8;
         this.friction = paddleConfig.friction || 0.85;
         this.maxSpeed = paddleConfig.maxSpeed || 8;
 
+        // Keyboard-specific settings (can be different from base)
+        this.keyboardAcceleration = paddleConfig.keyboardAcceleration || this.acceleration;
+        this.keyboardMaxSpeed = paddleConfig.keyboardMaxSpeed || this.maxSpeed;
+
         // Energy system integration
+        this.baseKeyboardAcceleration = this.keyboardAcceleration;
+        this.baseKeyboardMaxSpeed = this.keyboardMaxSpeed;
         this.baseMaxSpeed = this.maxSpeed;
         this.baseAcceleration = this.acceleration;
 
@@ -30,15 +36,15 @@ export class Paddle {
 
         // Apply keyboard input with wall collision awareness
         if (leftPressed && !paddleAtLeftWall) {
-            this.velocity -= this.acceleration;
+            this.velocity -= this.keyboardAcceleration;
         } else if (rightPressed && !paddleAtRightWall) {
-            this.velocity += this.acceleration;
+            this.velocity += this.keyboardAcceleration;
         } else {
             this.velocity *= this.friction;
         }
 
-        // Clamp velocity
-        this.velocity = Math.max(-this.maxSpeed, Math.min(this.maxSpeed, this.velocity));
+        // Clamp velocity to keyboard max speed
+        this.velocity = Math.max(-this.keyboardMaxSpeed, Math.min(this.keyboardMaxSpeed, this.velocity));
 
         // Apply movement
         this.x += this.velocity;
@@ -61,6 +67,8 @@ export class Paddle {
         const speedMultiplier = energySystem.getSpeedMultiplier();
 
         // Apply speed penalty
+        this.keyboardAcceleration = this.baseKeyboardAcceleration * speedMultiplier;
+        this.keyboardMaxSpeed = this.baseKeyboardMaxSpeed * speedMultiplier;
         this.maxSpeed = this.baseMaxSpeed * speedMultiplier;
         this.acceleration = this.baseAcceleration * speedMultiplier;
 

@@ -1,3 +1,7 @@
+import { drawBrickFace, drawChip, drawSocket } from './brick-art.js';
+import { reducedMotion } from './paint-kit.js';
+import { drawGlowShadow } from './glow-cache.js';
+
 export class Brick {
     constructor(x, y, width, height, type = 'standard', row = 0, currentLevel = 1, brickConfig = null) {
         this.x = x;
@@ -71,6 +75,12 @@ export class Brick {
                 baseColor: '#DAA520', // Goldenrod (jungle treasure)
                 special: false
             },
+            glass: { durability: 1, points: 75, baseColor: '#93e9ff', glass: true },
+            hardened: { durability: 2, points: 150, baseColor: '#64cfed', glass: true },
+            mist: { durability: 1, points: 125, baseColor: '#dabdff', glass: true, veiled: true },
+            hardenedMist: { durability: 2, points: 175, baseColor: '#dabdff', glass: true, veiled: true },
+            gate: { durability: 1, points: 0, baseColor: '#26393c' },
+            switch: { durability: 1, points: 150, baseColor: '#ffcb52' },
             explosive: {
                 durability: 1,
                 points: 150,
@@ -159,7 +169,7 @@ export class Brick {
     }
 
     hit() {
-        if (this.destroyed) return false;
+        if (this.destroyed || this.type === 'gate') return false;
 
         this.currentDurability--;
         this.damaged = true;
@@ -289,38 +299,30 @@ export class Brick {
 
     draw(ctx) {
         if (this.destroyed && this.type !== 'regenerating') return;
-
-        // Draw particles first (behind brick)
-        this.particles.forEach(particle => {
-            ctx.save();
-            ctx.globalAlpha = particle.life;
-            ctx.fillStyle = particle.color;
-            ctx.beginPath();
-            ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        });
-
+        if (this.particles.length && !reducedMotion()) this.drawChips(ctx);
         if (this.destroyed) return;
 
-        // Calculate opacity based on durability
-        const opacity = 0.5 + (this.currentDurability / this.maxDurability) * 0.5;
-
-        // Draw 3D brick effect
-        this.draw3DBrick(ctx, opacity);
-
-        // Draw durability indicator
-        this.drawDurabilityIndicator(ctx);
-
-        // Draw cracks based on damage
-        if (this.crackLevel > 0) {
-            this.drawCracks(ctx);
+        if (!drawBrickFace(ctx, this)) this.draw3DBrick(ctx, 1);
+        if (this.special) this.drawSpecialEffects(ctx);
+        // Counts and damage go last, above the glows.
+        if (this.maxDurability > 1 && !this.glass && this.type !== 'gate' && this.type !== 'switch') {
+            drawChip(ctx, this);
+            drawSocket(ctx, this);
         }
+    }
 
-        // Draw special effects
-        if (this.special) {
-            this.drawSpecialEffects(ctx);
+    /** Up to four small fading chips from the existing hit particles. */
+    drawChips(ctx) {
+        const alpha = ctx.globalAlpha;
+        const count = Math.min(4, this.particles.length);
+        for (let i = 0; i < count; i++) {
+            const p = this.particles[i];
+            const s = Math.max(1.5, p.size * 0.8);
+            ctx.globalAlpha = alpha * Math.max(0, Math.min(1, p.life));
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
         }
+        ctx.globalAlpha = alpha;
     }
 
     draw3DBrick(ctx, opacity) {
@@ -386,60 +388,6 @@ export class Brick {
         ctx.restore();
     }
 
-    drawDurabilityIndicator(ctx) {
-        if (this.maxDurability <= 1 && this.durabilityBonus <= 0) return; // No indicator for basic 1-hit bricks
-
-        ctx.save();
-        ctx.font = 'bold 12px Arial';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
-        const centerX = this.x + this.width / 2;
-        const centerY = this.y + this.height / 2;
-
-        // Draw durability number with bonus indication
-        let displayText = this.currentDurability.toString();
-        if (this.durabilityBonus > 0) {
-            displayText = `${this.currentDurability}+${this.durabilityBonus}`;
-        }
-
-        // Background for number - larger for bonus bricks
-        const bgSize = this.durabilityBonus > 0 ? 20 : 16;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-        ctx.fillRect(centerX - bgSize/2, centerY - bgSize/2, bgSize, bgSize);
-
-        // Number color based on remaining durability and bonus
-        let color;
-        if (this.durabilityBonus > 0) {
-            // Gold for bonus durability bricks
-            color = '#FFD700';
-        } else if (this.currentDurability === this.maxDurability) {
-            color = '#FFFFFF'; // White for full health
-        } else if (this.currentDurability > this.maxDurability / 2) {
-            color = '#FFFF00'; // Yellow for damaged
-        } else {
-            color = '#FF0000'; // Red for critical
-        }
-
-        // Enhanced text rendering for bonus bricks
-        ctx.fillStyle = color;
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = this.durabilityBonus > 0 ? 3 : 2;
-        ctx.font = this.durabilityBonus > 0 ? 'bold 14px Arial' : 'bold 12px Arial';
-
-        ctx.strokeText(displayText, centerX, centerY);
-        ctx.fillText(displayText, centerX, centerY);
-
-        // Draw bonus indicator
-        if (this.durabilityBonus > 0) {
-            ctx.fillStyle = '#FFD700';
-            ctx.font = '10px Arial';
-            ctx.fillText('★', centerX + 12, centerY - 12);
-        }
-
-        ctx.restore();
-    }
-
     adjustColorBrightness(color, amount, opacity = 1) {
         const usePound = color[0] === '#';
         const col = usePound ? color.slice(1) : color;
@@ -497,137 +445,37 @@ export class Brick {
         ctx.restore();
     }
 
-    drawCracks(ctx) {
-        ctx.save();
-        ctx.strokeStyle = '#333';
-        ctx.lineWidth = 1;
-        ctx.globalAlpha = 0.7;
-
-        const crackPatterns = [
-            // Crack level 1
-            () => {
-                ctx.beginPath();
-                ctx.moveTo(this.x + this.width * 0.3, this.y);
-                ctx.lineTo(this.x + this.width * 0.4, this.y + this.height);
-                ctx.stroke();
-            },
-            // Crack level 2
-            () => {
-                ctx.beginPath();
-                ctx.moveTo(this.x + this.width * 0.2, this.y);
-                ctx.lineTo(this.x + this.width * 0.3, this.y + this.height);
-                ctx.moveTo(this.x + this.width * 0.7, this.y);
-                ctx.lineTo(this.x + this.width * 0.6, this.y + this.height);
-                ctx.stroke();
-            },
-            // Crack level 3
-            () => {
-                ctx.beginPath();
-                ctx.moveTo(this.x, this.y + this.height * 0.5);
-                ctx.lineTo(this.x + this.width, this.y + this.height * 0.5);
-                ctx.moveTo(this.x + this.width * 0.3, this.y);
-                ctx.lineTo(this.x + this.width * 0.7, this.y + this.height);
-                ctx.moveTo(this.x + this.width * 0.7, this.y);
-                ctx.lineTo(this.x + this.width * 0.3, this.y + this.height);
-                ctx.stroke();
-            }
-        ];
-
-        // Draw cracks based on crack level
-        for (let i = 0; i < this.crackLevel && i < crackPatterns.length; i++) {
-            crackPatterns[i]();
-        }
-
-        ctx.restore();
-    }
-
+    // Glows use cached shadows (glow-cache.js); live shadowBlur here cost about 160 blurs per frame on level 50.
+    // Restrained rims only: no fills over the counters, no white sparkles competing with the pearl.
     drawSpecialEffects(ctx) {
+        const still = reducedMotion();
         ctx.save();
-
         if (this.type === 'explosive') {
-            // Enhanced pulsing red glow with warning effect
-            const pulseIntensity = Math.sin(this.pulsePhase * 1.5) * 0.4 + 0.6;
-            ctx.shadowColor = '#FF4500';
-            ctx.shadowBlur = 15 * pulseIntensity;
-
-            // Draw warning border
-            ctx.strokeStyle = '#FF6347';
-            ctx.lineWidth = 3;
-            ctx.globalAlpha = pulseIntensity;
-            ctx.strokeRect(this.x - 3, this.y - 3, this.width + 6, this.height + 6);
-
-            // Inner glow
-            ctx.fillStyle = `rgba(255, 69, 0, ${pulseIntensity * 0.4})`;
-            ctx.fillRect(this.x - 1, this.y - 1, this.width + 2, this.height + 2);
-
-        } else if (this.type === 'regenerating') {
-            // Enhanced regeneration indicator with multiple effects
-            if (this.regenerateTimer > 0) {
-                const progress = this.regenerateTimer / this.regenerateTime;
-
-                // Pulsing green border
-                const pulseIntensity = Math.sin(this.pulsePhase * 2) * 0.3 + 0.7;
-                ctx.strokeStyle = '#32CD32';
-                ctx.lineWidth = 2;
-                ctx.globalAlpha = pulseIntensity;
-                ctx.strokeRect(this.x - 2, this.y - 2, this.width + 4, this.height + 4);
-
-                // Regeneration progress bar
-                ctx.fillStyle = `rgba(50, 205, 50, ${progress * 0.7})`;
-                ctx.fillRect(this.x, this.y - 5, this.width * progress, 3);
-
-                // Life particles
-                for (let i = 0; i < 2; i++) {
-                    const particleX = this.x + this.width * (0.25 + i * 0.5);
-                    const particleY = this.y - 8 + Math.sin(this.pulsePhase + i * Math.PI) * 3;
-
-                    ctx.fillStyle = '#90EE90';
-                    ctx.globalAlpha = pulseIntensity;
-                    ctx.beginPath();
-                    ctx.arc(particleX, particleY, 2, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-            }
-
-        } else if (this.type === 'diamond' && this.sparkle) {
-            // Enhanced sparkle effect with rainbow colors
-            const sparkleIntensity = Math.sin(this.pulsePhase * 2) * 0.6 + 0.4;
-            ctx.shadowColor = '#E0FFFF';
-            ctx.shadowBlur = 20 * sparkleIntensity;
-
-            // Rainbow sparkle colors
-            const sparkleColors = ['#FFFFFF', '#E0FFFF', '#B0E0E6', '#ADD8E6', '#87CEEB'];
-
-            // Draw multiple sparkles
-            for (let i = 0; i < 4; i++) {
-                const sparkleX = this.x + (this.width / 5) * (i + 1);
-                const sparkleY = this.y + this.height / 2 + Math.sin(this.pulsePhase * 1.5 + i * 0.5) * 6;
-
-                ctx.fillStyle = sparkleColors[i % sparkleColors.length];
-                ctx.globalAlpha = sparkleIntensity;
-                ctx.beginPath();
-                ctx.arc(sparkleX, sparkleY, 3, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            // Special diamond border
-            ctx.strokeStyle = '#E0FFFF';
+            const pulse = still ? 0.75 : Math.sin(this.pulsePhase * 1.5) * 0.25 + 0.65;
+            ctx.strokeStyle = '#FF7958';
             ctx.lineWidth = 2;
-            ctx.globalAlpha = sparkleIntensity * 0.8;
-            ctx.strokeRect(this.x - 2, this.y - 2, this.width + 4, this.height + 4);
-        }
-
-        // Extra glow for high durability bricks
-        if (this.durabilityBonus > 0) {
-            const bonusIntensity = Math.sin(this.pulsePhase * 0.8) * 0.2 + 0.3;
-            ctx.shadowColor = '#FFD700';
-            ctx.shadowBlur = 8 * bonusIntensity;
-            ctx.strokeStyle = '#FFD700';
-            ctx.lineWidth = 1;
-            ctx.globalAlpha = bonusIntensity;
+            ctx.globalAlpha = pulse;
+            drawGlowShadow(ctx, { kind: 'stroke', width: this.width + 2, height: this.height + 2, lineWidth: 2, glow: '#FF5A2E' },
+                this.x - 1, this.y - 1, 10 * pulse, 10);
+            ctx.strokeRect(this.x - 1, this.y - 1, this.width + 2, this.height + 2);
+        } else if (this.type === 'diamond' && this.sparkle) {
+            const shine = still ? 0.6 : Math.sin(this.pulsePhase * 2) * 0.25 + 0.6;
+            ctx.strokeStyle = '#81DEFF';
+            ctx.lineWidth = 1.5;
+            ctx.globalAlpha = shine * 0.8;
+            drawGlowShadow(ctx, { kind: 'stroke', width: this.width + 2, height: this.height + 2, lineWidth: 1.5, glow: '#81DEFF' },
+                this.x - 1, this.y - 1, 8 * shine, 8);
             ctx.strokeRect(this.x - 1, this.y - 1, this.width + 2, this.height + 2);
         }
-
+        if (this.durabilityBonus > 0) {
+            const glow = still ? 0.4 : Math.sin(this.pulsePhase * 0.8) * 0.15 + 0.4;
+            ctx.strokeStyle = '#FFD270';
+            ctx.lineWidth = 1;
+            ctx.globalAlpha = glow;
+            drawGlowShadow(ctx, { kind: 'stroke', width: this.width, height: this.height, lineWidth: 1, glow: '#FFD270' },
+                this.x, this.y, 6 * glow, 6);
+            ctx.strokeRect(this.x, this.y, this.width, this.height);
+        }
         ctx.restore();
     }
 

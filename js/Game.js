@@ -1,4 +1,6 @@
-
+import { campaignHref } from './route.js';
+import { bendTrajectory } from './campaign-specials.js';
+import { createClock, STEP_MS } from './simulation-clock.js';
 import { Paddle } from './Paddle.js';
 import { Ball } from './Ball.js';
 import { Score } from './Score.js';
@@ -15,6 +17,10 @@ import { ActiveBonusUI } from './ActiveBonusUI.js';
 import { configManager } from './ConfigManager.js';
 import { AIPlayer } from './AIPlayer.js';
 import { AutoTester } from './AutoTester.js';
+import { drawPlayfield } from './playfield-render.js';
+import { campaignBounds } from './campaign-geometry.js';
+import { drawScreen } from './screens.js';
+import { launchBall, returnBall, bounceOffBrick, hitsBrick, hitsPaddle, isBallLost, moveBall, paddleHitOffset } from './ball-physics.js';
 
 export class Game {
     constructor() {
@@ -33,9 +39,12 @@ export class Game {
 
         this.gameState = 'start';
         this.keys = {};
-        this.mouseX = 0;
+        this.mouseX = null;
         this.mouseMovementAmount = 0;
         this.debugMode = false; // Debug mode toggle
+
+        // Input mode system
+        this.inputMode = 'mouse'; // 'mouse', 'keyboard', 'ai'
 
         // Demo mode properties
         this.demoMode = false;
@@ -46,6 +55,9 @@ export class Game {
         this.settingsManager = null;
         this.configManager = configManager;
 
+        // Developer mode (?debug=1, route.js): AI, demo, tests and debug hotkeys. Off for public play.
+        this.developerMode = false;
+
         // Debug configuration
         this.debugConfig = {
             enabled: false,
@@ -53,7 +65,7 @@ export class Game {
             availableLevels: []
         };
 
-        // Core game objects (use relative positioning)
+        // Core game objects (use relative positioning) - will be initialized after config loads
         const paddleY = this.canvas.height * 0.93; // 93% from top (lower position)
         const paddleX = this.canvas.width * 0.39; // 39% from left
         const paddleWidth = this.canvas.width * 0.13; // 13% of canvas width
@@ -61,8 +73,19 @@ export class Game {
         const ballY = this.canvas.height * 0.85; // 85% from top (just above paddle)
         const ballRadius = this.canvas.width * 0.011; // 1.1% of canvas width
 
-        this.paddle = new Paddle(paddleX, paddleY, paddleWidth, 18, this.config);
-        this.balls = [new Ball(ballX, ballY, ballRadius, '#0095DD', 0)];
+        // Store initial positions for later creation after config loads
+        this.initialPositions = {
+            paddleX,
+            paddleY,
+            paddleWidth,
+            ballX,
+            ballY,
+            ballRadius
+        };
+
+        // These will be initialized in init() after config is loaded
+        this.paddle = null;
+        this.balls = [];
         this.ballLaunched = false;
         this.shakeEffect = 0;
 
@@ -86,17 +109,17 @@ export class Game {
         this.autoTester = new AutoTester(this);
 
         // Game state and scoring
-        this.score = new Score(0, 50, 20, this.canvas.width, this.canvas.height);
+        this.score = new Score(0, this.canvas.width / 2, 30, this.canvas.width, this.canvas.height);
         this.lives = new Lives(3, this.canvas.width, this.canvas.height);
-        this.lastFrameTime = 0;
+        this.simulationTime = 0;
 
-        this.init();
+        this.ready = this.init();
     }
 
     async init() {
         // Initialize configuration manager first
-        await this.configManager.initialize();
-        
+        await Promise.all([this.configManager.initialize(), this.energySystem.ready, this.presentSystem.ready]);
+
         // Load energy config
         try {
             const response = await fetch('config/energy-config.json');
@@ -106,65 +129,54 @@ export class Game {
             this.config = {};
         }
 
-        // Initialize game systems that depend on configuration
-        // These will be initialized asynchronously in their constructors
+        // Initialize game objects that depend on configuration
+        this.paddle = new Paddle(
+            this.initialPositions.paddleX,
+            this.initialPositions.paddleY,
+            this.initialPositions.paddleWidth,
+            18,
+            this.config
+        );
+        this.balls = [new Ball(
+            this.initialPositions.ballX,
+            this.initialPositions.ballY,
+            this.initialPositions.ballRadius,
+            '#0095DD',
+            0
+        )];
 
         console.log('Game initialized with configuration system');
     }
 
-    
+
     getRandomColor() {
         const colors = ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF'];
         return colors[Math.floor(Math.random() * colors.length)];
     }
 
     addEventListeners() {
+        if (this.inputBound) return;
+        this.inputBound = true;
         document.addEventListener('mousemove', (e) => {
-            const relativeX = e.clientX - this.canvas.getBoundingClientRect().left;
-            this.mouseX = relativeX;
+            const rect = this.canvas.getBoundingClientRect();
+            this.mouseX = (e.clientX - rect.left) * this.canvas.width / rect.width;
+            this.inputMode = 'mouse';
         });
 
-        document.addEventListener('click', () => {
-            if (this.gameState === 'playing' && !this.ballLaunched && this.balls.length > 0) {
-                this.ballLaunched = true;
-                const ballSpeed = this.config?.ball?.baseSpeed || 2.5;
-                
-                // Launch all balls
-                this.balls.forEach((ball, index) => {
-                    if (index === 0) {
-                        // Main ball goes straight up
-                        ball.dx = ballSpeed;
-                        ball.dy = -ballSpeed;
-                    } else {
-                        // Additional balls go at angles
-                        const angle = index === 1 ? Math.PI / 4 : -Math.PI / 4;
-                        ball.dx = Math.cos(angle) * ballSpeed;
-                        ball.dy = Math.sin(angle) * ballSpeed;
-                    }
-                });
-            }
-        });
+        document.addEventListener('click', () => this.tryServe());
+    }
 
-        document.addEventListener('keydown', (e) => {
-            if ((e.key === ' ' || e.key === 'Enter') && this.gameState === 'playing' && !this.ballLaunched && this.balls.length > 0) {
-                this.ballLaunched = true;
-                const ballSpeed = this.config?.ball?.baseSpeed || 2.5;
-                
-                // Launch all balls
-                this.balls.forEach((ball, index) => {
-                    if (index === 0) {
-                        // Main ball goes straight up
-                        ball.dx = ballSpeed;
-                        ball.dy = -ballSpeed;
-                    } else {
-                        // Additional balls go at angles
-                        const angle = index === 1 ? Math.PI / 4 : -Math.PI / 4;
-                        ball.dx = Math.cos(angle) * ballSpeed;
-                        ball.dy = Math.sin(angle) * ballSpeed;
-                    }
-                });
-            }
+    tryServe() {
+        if (this.gameState !== 'playing' || !this.levelManager.levelInitialized ||
+            this.levelManager.levelState !== 'playing' || this.ballLaunched || !this.balls.length) return false;
+        this.dockBalls();
+        this.ballLaunched = true;
+        const speed = this.levelManager.ballSpeed;
+        this.balls.forEach((ball, index) => {
+            const angle = index === 0 ? 0 : (index % 2 ? -1 : 1) * Math.PI / 4;
+            launchBall(ball, speed, angle);
         });
+        return true;
     }
 
     start() {
@@ -190,9 +202,14 @@ export class Game {
         }
     }
 
-    // Set debug configuration (called from main.js)
+    setDeveloperMode(on) {
+        this.developerMode = !!on;
+    }
+
+    // Set debug configuration (called from main.js). Debug level jumps need developer mode as well.
     setDebugConfig(debugConfig) {
-        this.debugConfig = debugConfig;
+        this.debugConfig = { ...debugConfig, enabled: !!debugConfig.enabled && this.developerMode };
+        debugConfig = this.debugConfig;
         if (debugConfig.enabled) {
             console.log(`Debug mode enabled - Press 1-${debugConfig.availableLevels.length} to start at specific level`);
         }
@@ -262,28 +279,21 @@ export class Game {
             }
         }
 
+        if (event.key.toLowerCase() === 'g' && this.gameState === 'start') {
+            location.assign(campaignHref({ guide: '' }));
+            return;
+        }
+
+        if (event.key === 'Enter' && !event.repeat) this.tryServe();
+
         if (event.key === ' ') {
+            if (event.repeat) return;
             if (this.gameState === 'start') {
                 this.start();
             } else if (this.gameState === 'gameOver') {
                 this.restart();
-            } else if (this.gameState === 'playing' && !this.ballLaunched && this.balls.length > 0) {
-                this.ballLaunched = true;
-                // Launch all balls
-                const ballSpeed = this.config?.ball?.baseSpeed || 2.5;
-                
-                this.balls.forEach((ball, index) => {
-                    if (index === 0) {
-                        // Main ball goes straight up
-                        ball.dx = ballSpeed;
-                        ball.dy = -ballSpeed;
-                    } else {
-                        // Additional balls go at angles
-                        const angle = index === 1 ? Math.PI / 4 : -Math.PI / 4;
-                        ball.dx = Math.cos(angle) * ballSpeed;
-                        ball.dy = Math.sin(angle) * ballSpeed;
-                    }
-                });
+            } else {
+                this.tryServe();
             }
             event.preventDefault();
         }
@@ -307,6 +317,9 @@ export class Game {
                 this.settingsManager.reset();
             }
         }
+
+        // Developer hotkeys: never in public play.
+        if (!this.developerMode) return;
 
         // Toggle debug mode with '`' (backtick) key
         if (event.key === '`') {
@@ -395,6 +408,7 @@ export class Game {
     }
 
     processMouseInput() {
+        if (this.mouseX === null) return;
         const targetX = this.mouseX - this.paddle.width / 2;
         const distanceToTarget = targetX - this.paddle.x;
 
@@ -472,7 +486,16 @@ export class Game {
         // Handle canvas resize if needed
     }
 
-    update() {
+    // The AI records outcomes after the whole tick, including ticks that end the game or the level.
+    update(deltaTime = STEP_MS) {
+        try {
+            this.updateState(deltaTime);
+        } finally {
+            if (this.aiPlayer?.enabled) this.aiPlayer.observe();
+        }
+    }
+
+    updateState(deltaTime) {
         if (this.gameState !== 'playing') {
             return;
         }
@@ -482,13 +505,18 @@ export class Game {
             return;
         }
 
-        // Calculate delta time
-        const currentTime = performance.now();
-        const deltaTime = this.lastFrameTime ? currentTime - this.lastFrameTime : 16;
-        this.lastFrameTime = currentTime;
+        this.simulationTime += deltaTime;
 
-        // Update level manager
+        // Freeze play during the clear animation. Never spawn the next grid around a live ball.
         this.levelManager.update(deltaTime);
+        if (this.levelManager.levelState !== 'playing') {
+            if (this.ballLaunched) {
+                this.ballLaunched = false;
+                for (const ball of this.balls) ball.dx = ball.dy = 0;
+                this.dockBalls();
+            }
+            return;
+        }
 
         // Update present system
         this.presentSystem.update(deltaTime, this.paddle, this.balls, this.canvas);
@@ -497,17 +525,32 @@ export class Game {
         this.visualEffects.update(deltaTime);
 
         // Move paddle with keyboard
-        const leftPressed = this.keys['ArrowLeft'] || this.keys['a'];
-        const rightPressed = this.keys['ArrowRight'] || this.keys['d'];
+        const leftPressed = this.keys['ArrowLeft'];
+        const rightPressed = this.keys['ArrowRight'];
 
-        // Let AI control paddle if enabled, otherwise use human input
+        if (leftPressed || rightPressed) {
+            this.inputMode = 'keyboard';
+            this.mouseMovementAmount = 0;
+        }
         if (this.aiPlayer.enabled) {
+            this.mouseMovementAmount = 0;
+            this.inputMode = 'ai';
+        } else if (this.inputMode === 'ai') {
+            this.inputMode = 'keyboard';
+        }
+
+        // Process input based on current mode
+        if (this.inputMode === 'ai') {
             this.aiPlayer.update();
         } else {
-            // Normal human input processing
             this.paddle.applyEnergyEffects(this.energySystem);
-            this.paddle.update(leftPressed, rightPressed, this.energySystem, this.canvas.width);
-            this.processMouseInput();
+
+            if (this.inputMode === 'keyboard') {
+                this.paddle.update(leftPressed, rightPressed, this.energySystem, this.canvas.width);
+            } else if (this.inputMode === 'mouse') {
+                this.paddle.update(false, false, this.energySystem, this.canvas.width);
+                this.processMouseInput();
+            }
         }
 
         // Comprehensive wall collision detection and response
@@ -533,24 +576,7 @@ export class Game {
         if (this.ballLaunched) {
             this.updateBalls();
         } else {
-            // Keep all balls with paddle
-            if (this.balls.length > 0) {
-                const ballSpacing = this.canvas.height * 0.006; // 5px at 900px = 0.6%
-                
-                this.balls.forEach((ball, index) => {
-                    if (index === 0) {
-                        // Main ball in center
-                        ball.x = this.paddle.x + this.paddle.width / 2;
-                    } else if (index === 1) {
-                        // Second ball on left side
-                        ball.x = this.paddle.x + this.paddle.width * 0.25;
-                    } else {
-                        // Third ball on right side
-                        ball.x = this.paddle.x + this.paddle.width * 0.75;
-                    }
-                    ball.y = this.paddle.y - ball.radius - ballSpacing;
-                });
-            }
+            this.dockBalls();
         }
 
         // Check lose condition
@@ -590,30 +616,9 @@ export class Game {
     }
 
     updateBall(ball) {
-        ball.x += ball.dx;
-        ball.y += ball.dy;
-
-        // Wall collision (left/right)
-        const wallThickness = this.canvas.width * 0.011;
-        if (ball.x - ball.radius <= wallThickness || ball.x + ball.radius >= this.canvas.width - wallThickness) {
-            ball.dx = -ball.dx;
-            ball.x = ball.x - ball.radius <= wallThickness ? wallThickness + ball.radius : this.canvas.width - wallThickness - ball.radius;
-            // Play percussion sound
-            if (this.audioManager) {
-                this.audioManager.playPercussionHit();
-            }
-        }
-
-        // Wall collision (top)
-        const topWallMargin = this.canvas.height * 0.033; // 30px at 900px = 3.3%
-        if (ball.y - ball.radius <= topWallMargin) {
-            ball.dy = -ball.dy;
-            ball.y = topWallMargin + ball.radius;
-            // Play percussion sound
-            if (this.audioManager) {
-                this.audioManager.playPercussionHit();
-            }
-        }
+        bendTrajectory(ball, this.levelManager.specials?.field);
+        const wallHits = moveBall(ball, campaignBounds(this.canvas));
+        for (let hit = 0; hit < wallHits; hit++) this.audioManager?.playPercussionHit();
 
         // Shield collision (before bottom wall)
         const bottomShieldMargin = this.canvas.height * 0.022; // 20px at 900px = 2.2%
@@ -626,7 +631,7 @@ export class Game {
         }
 
         // Paddle collision
-        if (this.checkPaddleCollision(ball)) {
+        if (hitsPaddle(ball, this.paddle)) {
             this.handlePaddleCollision(ball);
         }
 
@@ -636,34 +641,13 @@ export class Game {
             this.handleBrickCollision(ball, hitBrick);
         }
 
-        // Bottom wall collision
-        return ball.y - ball.radius > this.canvas.height;
-
-
-    }
-
-    checkPaddleCollision(ball) {
-        return ball.y + ball.radius > this.paddle.y &&
-               ball.y < this.paddle.y + this.paddle.height &&
-               ball.x > this.paddle.x &&
-               ball.x < this.paddle.x + this.paddle.width &&
-               ball.dy > 0;
+        return isBallLost(ball, this.canvas);
     }
 
     handlePaddleCollision(ball) {
-        // Calculate hit position (-1 to 1)
-        const hitPos = (ball.x - this.paddle.x - this.paddle.width / 2) / (this.paddle.width / 2);
+        const hitPos = paddleHitOffset(ball, this.paddle);
 
-        // Set new velocity based on hit position
-        let speed = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
-
-        // Apply slow ball effect if active
-        if (this.presentSystem.activeEffects.slowBall.active) {
-            speed *= 0.7;
-        }
-
-        ball.dx = hitPos * speed * 0.8;
-        ball.dy = -Math.abs(speed * Math.cos(hitPos * Math.PI / 4));
+        returnBall(ball, hitPos);
 
         // Play sound effect
         if (this.audioManager) {
@@ -682,21 +666,18 @@ export class Game {
         for (let c = 0; c < bricks.length; c++) {
             for (let r = 0; r < bricks[c].length; r++) {
                 const brick = bricks[c][r];
-                if (brick.destroyed) continue;
-
-                if (ball.x + ball.radius > brick.x &&
-                    ball.x - ball.radius < brick.x + brick.width &&
-                    ball.y + ball.radius > brick.y &&
-                    ball.y - ball.radius < brick.y + brick.height) {
-
-                    return brick;
-                }
+                if (hitsBrick(ball, brick)) return brick;
             }
         }
         return null;
     }
 
     handleBrickCollision(ball, brick) {
+        if (brick.type === 'gate') {
+            bounceOffBrick(ball, brick);
+            this.audioManager?.playSound(185, 60);
+            return;
+        }
         // Handle power shot effect
         if (ball.powerShot) {
             ball.powerShot = false;
@@ -708,153 +689,46 @@ export class Game {
             return;
         }
 
-        // Proper collision detection and response
-        const ballCenterX = ball.x;
-        const ballCenterY = ball.y;
-        const brickCenterX = brick.x + brick.width / 2;
-        const brickCenterY = brick.y + brick.height / 2;
-
-        // Calculate ball position relative to brick center
-        const dx = ballCenterX - brickCenterX;
-        const dy = ballCenterY - brickCenterY;
-
-        // Calculate half dimensions
-        const halfWidth = brick.width / 2 + ball.radius;
-        const halfHeight = brick.height / 2 + ball.radius;
-
-        // Determine which side of the brick the ball hit
-        const overlapX = halfWidth - Math.abs(dx);
-        const overlapY = halfHeight - Math.abs(dy);
-
-        if (overlapX > 0 && overlapY > 0) {
-            // We have a collision
-            if (overlapX < overlapY) {
-                // Hit was from the side
-                ball.dx = -ball.dx;
-                // Move ball outside of brick to prevent sticking
-                if (dx > 0) {
-                    ball.x = brick.x + brick.width + ball.radius;
-                } else {
-                    ball.x = brick.x - ball.radius;
-                }
-            } else {
-                // Hit was from top or bottom
-                ball.dy = -ball.dy;
-                // Move ball outside of brick to prevent sticking
-                if (dy > 0) {
-                    ball.y = brick.y + brick.height + ball.radius;
-                } else {
-                    ball.y = brick.y - ball.radius;
-                }
-            }
-
-            // Damage brick
-            const destroyed = brick.hit();
-            if (destroyed) {
-                this.levelManager.onBrickDestroyed(brick);
-                // Play sound effects
-                if (this.audioManager) {
-                    this.audioManager.playSound(800, 50);
-                    this.audioManager.playPercussionHit();
-                }
+        const pierce = brick.glass && brick.currentDurability === 1;
+        if ((pierce || bounceOffBrick(ball, brick)) && brick.hit()) {
+            this.levelManager.onBrickDestroyed(brick);
+            if (this.audioManager) {
+                this.audioManager.playSound(800, 50);
+                this.audioManager.playPercussionHit();
             }
         }
+    }
+
+    dockBalls() {
+        this.balls.forEach((ball, index) => {
+            const fraction = index === 0 ? 0.5 : index % 2 ? 0.25 : 0.75;
+            ball.x = this.paddle.x + this.paddle.width * fraction;
+            ball.y = this.paddle.y - ball.radius - this.canvas.height * 0.006;
+        });
     }
 
     resetBall() {
-        const ballX = this.canvas.width * 0.44;
-        const ballY = this.canvas.height * 0.85; // Same as initial position
-        const ballRadius = this.canvas.width * 0.011;
-        this.balls = [new Ball(ballX, ballY, ballRadius, '#0095DD', 0)];
+        this.balls = [new Ball(
+            this.initialPositions.ballX,
+            this.initialPositions.ballY,
+            this.initialPositions.ballRadius,
+            '#0095DD',
+            0
+        )];
         this.ballLaunched = false;
     }
 
+    // Playing frames belong to the playfield renderer; every other state is a shell scene.
     render() {
-        // Clear canvas with background
-        this.ctx.fillStyle = '#000';
-        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        if (this.gameState === 'playing') drawPlayfield(this, this.ctx);
+        else drawScreen(this, this.ctx);
+    }
 
-        // Draw background
-        let img;
-        if (this.gameState === 'gameOver') {
-            img = this.gameOverImg;
-        } else if (this.gameState === 'start') {
-            img = this.frontImg;
-        } else {
-            img = this.backImg;
-        }
-        if (img.complete) {
-            this.ctx.drawImage(img, 0, 0, this.canvas.width, this.canvas.height);
-
-            // Add light tint during gameplay
-            if (this.gameState === 'playing') {
-                this.ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
-                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-            }
-        }
-
-        // Render game elements
-        if (this.gameState === 'start') {
-            this.showStartScreen();
-        } else if (this.gameState === 'settings') {
-            this.showSettingsScreen();
-        } else if (this.gameState === 'gameOver') {
-            this.showGameOverScreen();
-        } else {
-            // Draw side walls
-            this.ctx.fillStyle = '#8B4513';
-            const wallThickness = this.canvas.width * 0.011;
-            this.ctx.fillRect(0, 0, wallThickness, this.canvas.height);
-            this.ctx.fillRect(this.canvas.width - wallThickness, 0, wallThickness, this.canvas.height);
-
-            // Draw level and bricks
-            this.levelManager.draw(this.ctx);
-
-            // Draw energy animation (under paddle)
-            this.energyAnimation.draw(this.ctx, this.paddle, this.energySystem);
-
-            // Draw paddle
-            this.paddle.draw(this.ctx);
-
-            // Draw all balls
-            this.balls.forEach(ball => ball.draw(this.ctx));
-
-            // Draw presents
-            this.presentSystem.draw(this.ctx);
-
-            // Draw visual effects (particles, explosions, etc.)
-            this.visualEffects.render();
-
-            // Draw UI elements
-            this.score.draw(this.ctx);
-            this.lives.draw(this.ctx);
-            this.energyBar.draw(this.ctx, this.energySystem);
-
-            // Draw active bonus UI
-            this.activeBonusUI.render();
-
-            // Draw AI debug information (if enabled)
-            this.aiPlayer.drawDebug(this.ctx);
-
-            // Draw debug information (if enabled)
-            this.drawDebugInfo();
-
-            // Draw launch hint
-            if (!this.ballLaunched && this.balls.length > 0) {
-                const fontSize = this.canvas.width * 0.018; // 16px at 900px = 1.8%
-                const launchTextY = this.canvas.height * 0.944; // 50px from bottom at 900px
-                this.ctx.font = `${fontSize}px Arial`;
-                this.ctx.fillStyle = '#FFD700';
-                this.ctx.textAlign = 'center';
-                this.ctx.strokeStyle = '#000';
-                this.ctx.lineWidth = 2;
-                this.ctx.strokeText('Press SPACE or ENTER to launch', this.canvas.width / 2, launchTextY);
-                this.ctx.fillText('Press SPACE or ENTER to launch', this.canvas.width / 2, launchTextY);
-            }
-
-            // Draw level tip
-            this.drawLevelTip();
-        }
+    /** Same path as the S key on the start screen. */
+    openSettings() {
+        if (this.gameState !== 'start') return;
+        this.gameState = 'settings';
+        if (this.settingsManager) this.settingsManager.reset();
     }
 
     drawDebugInfo() {
@@ -870,7 +744,7 @@ export class Game {
         this.ctx.save();
         this.ctx.font = `${fontSize}px monospace`;
         this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-        this.ctx.fillRect(x - 5, y - 15, 250, 180);
+        this.ctx.fillRect(x - 5, y - 15, 250, 195);
 
         this.ctx.fillStyle = '#00FF00';
         this.ctx.textAlign = 'left';
@@ -900,6 +774,11 @@ export class Game {
         this.ctx.fillText(`Paddle Velocity: ${this.paddle.velocity.toFixed(2)}`, x, y);
         y += lineHeight;
 
+        const activeBallSpeeds = this.balls.map(ball => Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy));
+        const maxBallSpeed = activeBallSpeeds.length > 0 ? Math.max(...activeBallSpeeds) : 0;
+        this.ctx.fillText(`Ball Speed: ${maxBallSpeed.toFixed(2)} (${this.balls.length} balls)`, x, y);
+        y += lineHeight;
+
         this.ctx.fillText(`Mouse Movement: ${this.mouseMovementAmount.toFixed(2)}`, x, y);
         y += lineHeight;
 
@@ -921,68 +800,16 @@ export class Game {
         this.ctx.restore();
     }
 
-    drawLevelTip() {
-        const levelConfig = this.levelManager.getLevelConfig();
-        if (levelConfig && levelConfig.description) {
-            this.ctx.save();
-            const fontSize = this.canvas.width * 0.016; // 14px at 900px = 1.6%
-            const tipY = this.canvas.height * 0.978; // 20px from bottom at 900px
-            this.ctx.font = `${fontSize}px Arial`;
-            this.ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-            this.ctx.textAlign = 'center';
-            this.ctx.fillText(levelConfig.description, this.canvas.width / 2, tipY);
-            this.ctx.restore();
-        }
-    }
-
-    drawJungleBackground() {
-        const canvasWidth = this.canvas.width;
-        const canvasHeight = this.canvas.height;
-
-        // Draw trees
-        this.ctx.fillStyle = '#654321';
-        this.ctx.fillRect(canvasWidth * 0.056, canvasHeight * 0.444, canvasWidth * 0.022, canvasHeight * 0.222); // Left tree
-        this.ctx.fillRect(canvasWidth * 0.811, canvasHeight * 0.389, canvasWidth * 0.028, canvasHeight * 0.278); // Right tree
-
-        // Draw tree tops
-        this.ctx.fillStyle = '#228B22';
-        this.ctx.beginPath();
-        this.ctx.arc(canvasWidth * 0.067, canvasHeight * 0.444, canvasWidth * 0.044, 0, Math.PI * 2); // Left top
-        this.ctx.fill();
-        this.ctx.beginPath();
-        this.ctx.arc(canvasWidth * 0.824, canvasHeight * 0.389, canvasWidth * 0.056, 0, Math.PI * 2); // Right top
-        this.ctx.fill();
-
-        // Draw hanging vines
-        this.ctx.strokeStyle = '#32CD32';
-        this.ctx.lineWidth = canvasWidth * 0.003; // 3px at 900px = 0.3%
-        this.ctx.beginPath();
-        this.ctx.moveTo(canvasWidth * 0.167, 0);
-        this.ctx.quadraticCurveTo(canvasWidth * 0.178, canvasHeight * 0.111, canvasWidth * 0.161, canvasHeight * 0.222);
-        this.ctx.stroke();
-        this.ctx.beginPath();
-        this.ctx.moveTo(canvasWidth * 0.722, 0);
-        this.ctx.quadraticCurveTo(canvasWidth * 0.711, canvasHeight * 0.089, canvasWidth * 0.728, canvasHeight * 0.178);
-        this.ctx.stroke();
-
-        // Draw scattered leaves
-        this.ctx.fillStyle = '#90EE90';
-        const leafCount = 8;
-        for (let i = 0; i < leafCount; i++) {
-            const x = canvasWidth * 0.111 + (i * canvasWidth * 0.089); // 100px + spacing
-            const y = canvasHeight * 0.056 + (Math.sin(i) * canvasHeight * 0.022); // 50px + variation
-            this.ctx.beginPath();
-            this.ctx.ellipse(x, y, canvasWidth * 0.009, canvasHeight * 0.004, i * 0.5, 0, Math.PI * 2);
-            this.ctx.fill();
-        }
-    }
-
-    
     restart() {
+        this.simulationTime = 0;
         this.gameState = 'start';
         this.ballLaunched = false;
         this.shakeEffect = 0;
-        this.paddle.x = this.canvas.width * 0.39;
+        this.paddle.x = this.initialPositions.paddleX;
+        this.paddle.width = this.initialPositions.paddleWidth;
+        this.paddle.velocity = 0;
+        this.mouseX = null;
+        this.mouseMovementAmount = 0;
         this.score.score = 0;
         this.lives.lives = 3;
 
@@ -1001,124 +828,6 @@ export class Game {
         this.energyAnimation.reset();
         this.activeBonusUI.reset();
         this.aiPlayer.resetStats();
-    }
-
-    showStartScreen() {
-        const titleFontSize = this.canvas.width * 0.053; // 48px at 900px = 5.3%
-        const titleY = this.canvas.height * 0.222; // 200px at 900px = 22.2%
-
-        this.ctx.font = `${titleFontSize}px Arial`;
-        this.ctx.fillStyle = '#FFD700';
-        this.ctx.strokeStyle = '#000';
-        this.ctx.lineWidth = 3;
-        this.ctx.textAlign = 'center';
-        this.ctx.strokeText('JUNGLE ARKANOID', this.canvas.width / 2, titleY);
-        this.ctx.fillText('JUNGLE ARKANOID', this.canvas.width / 2, titleY);
-
-        const buttonFontSize = this.canvas.width * 0.027; // 24px at 900px = 2.7%
-        const startY = this.canvas.height * 0.333; // 300px at 900px = 33.3%
-
-        this.ctx.font = `${buttonFontSize}px Arial`;
-        this.ctx.fillStyle = '#90EE90';
-        this.ctx.strokeStyle = '#000';
-        this.ctx.lineWidth = 2;
-        this.ctx.strokeText('Press SPACE to Start', this.canvas.width / 2, startY);
-        this.ctx.fillText('Press SPACE to Start', this.canvas.width / 2, startY);
-
-        const instructionFontSize = this.canvas.width * 0.02; // 18px at 900px = 2%
-        const instructionSpacing = this.canvas.height * 0.056; // 50px at 900px = 5.6%
-
-        this.ctx.font = `${instructionFontSize}px Arial`;
-        this.ctx.fillStyle = '#FFFF00';
-        this.ctx.strokeText('Use ← → arrows or mouse to move', this.canvas.width / 2, startY + instructionSpacing);
-        this.ctx.fillText('Use ← → arrows or mouse to move', this.canvas.width / 2, startY + instructionSpacing);
-
-        this.ctx.strokeText('Press SPACE or ENTER to launch ball', this.canvas.width / 2, startY + instructionSpacing * 2);
-        this.ctx.fillText('Press SPACE or ENTER to launch ball', this.canvas.width / 2, startY + instructionSpacing * 2);
-
-        this.ctx.strokeText('Press S for Settings', this.canvas.width / 2, startY + instructionSpacing * 3);
-        this.ctx.fillText('Press S for Settings', this.canvas.width / 2, startY + instructionSpacing * 3);
-
-        this.ctx.strokeText('Press A to toggle AI Player', this.canvas.width / 2, startY + instructionSpacing * 4);
-        this.ctx.fillText('Press A to toggle AI Player', this.canvas.width / 2, startY + instructionSpacing * 4);
-
-        this.ctx.strokeText('Press T for Testing Mode (completes levels)', this.canvas.width / 2, startY + instructionSpacing * 5);
-        this.ctx.fillText('Press T for Testing Mode (completes levels)', this.canvas.width / 2, startY + instructionSpacing * 5);
-
-        this.ctx.strokeText('Press D for Demo Mode (20s random levels)', this.canvas.width / 2, startY + instructionSpacing * 6);
-        this.ctx.fillText('Press D for Demo Mode (20s random levels)', this.canvas.width / 2, startY + instructionSpacing * 6);
-
-        // Show debug mode instructions if enabled
-        if (this.debugConfig.enabled) {
-            this.ctx.fillStyle = '#FF0000';
-            this.ctx.strokeText(`DEBUG MODE: Press 1-${this.debugConfig.availableLevels.length} to start at specific level`,
-                              this.canvas.width / 2, startY + instructionSpacing * 7);
-            this.ctx.fillText(`DEBUG MODE: Press 1-${this.debugConfig.availableLevels.length} to start at specific level`,
-                            this.canvas.width / 2, startY + instructionSpacing * 7);
-        }
-    }
-
-    showSettingsScreen() {
-        if (this.settingsManager) {
-            this.settingsManager.draw(this.ctx, this.canvas);
-        } else {
-            // Fallback if settings manager is not available
-            this.ctx.font = '36px Arial';
-            this.ctx.fillStyle = '#FFD700';
-            this.ctx.strokeStyle = '#000';
-            this.ctx.lineWidth = 2;
-            this.ctx.textAlign = 'center';
-            this.ctx.strokeText('Settings', this.canvas.width / 2, 200);
-            this.ctx.fillText('Settings', this.canvas.width / 2, 200);
-
-            this.ctx.font = '18px Arial';
-            this.ctx.fillStyle = '#90EE90';
-            this.ctx.strokeText('Press ESC to go back', this.canvas.width / 2, 300);
-            this.ctx.fillText('Press ESC to go back', this.canvas.width / 2, 300);
-        }
-    }
-
-    showGameOverScreen() {
-        const scoreFontSize = this.canvas.width * 0.027; // 24px at 900px = 2.7%
-        this.ctx.font = `${scoreFontSize}px Arial`;
-        this.ctx.fillStyle = '#FFD700';
-        this.ctx.strokeStyle = '#000';
-        this.ctx.lineWidth = 2;
-        this.ctx.textAlign = 'center';
-        this.ctx.strokeText(`Final Score: ${this.score.score}`, this.canvas.width / 2, this.canvas.height * 0.222);
-        this.ctx.fillText(`Final Score: ${this.score.score}`, this.canvas.width / 2, this.canvas.height * 0.222);
-
-        const restartFontSize = this.canvas.width * 0.02; // 18px at 900px = 2%
-        this.ctx.font = `${restartFontSize}px Arial`;
-        this.ctx.fillStyle = '#90EE90';
-        this.ctx.strokeText('Press SPACE to restart', this.canvas.width / 2, this.canvas.height / 2 + this.canvas.height * 0.044);
-        this.ctx.fillText('Press SPACE to restart', this.canvas.width / 2, this.canvas.height / 2 + this.canvas.height * 0.044);
-    }
-
-    showWinScreen() {
-        this.gameState = 'gameOver';
-        const titleFontSize = this.canvas.width * 0.04; // 36px at 900px = 4%
-        const titleY = this.canvas.height * 0.444; // 50px from center at 900px = 5.6%
-
-        this.ctx.font = `${titleFontSize}px Arial`;
-        this.ctx.fillStyle = '#32CD32';
-        this.ctx.strokeStyle = '#000';
-        this.ctx.lineWidth = 2;
-        this.ctx.textAlign = 'center';
-        this.ctx.strokeText('Victory!', this.canvas.width / 2, titleY);
-        this.ctx.fillText('Victory!', this.canvas.width / 2, titleY);
-
-        const scoreFontSize = this.canvas.width * 0.027; // 24px at 900px = 2.7%
-        this.ctx.font = `${scoreFontSize}px Arial`;
-        this.ctx.fillStyle = '#FFD700';
-        this.ctx.strokeText(`Final Score: ${this.score.score}`, this.canvas.width / 2, this.canvas.height / 2);
-        this.ctx.fillText(`Final Score: ${this.score.score}`, this.canvas.width / 2, this.canvas.height / 2);
-
-        const restartFontSize = this.canvas.width * 0.02; // 18px at 900px = 2%
-        this.ctx.font = `${restartFontSize}px Arial`;
-        this.ctx.fillStyle = '#90EE90';
-        this.ctx.strokeText('Press SPACE to play again', this.canvas.width / 2, this.canvas.height / 2 + this.canvas.height * 0.044);
-        this.ctx.fillText('Press SPACE to play again', this.canvas.width / 2, this.canvas.height / 2 + this.canvas.height * 0.044);
     }
 
     startDemoMode() {
@@ -1190,9 +899,10 @@ export class Game {
     }
 
     startGameLoop() {
-        // Start the game loop
-        const gameLoop = () => {
-            this.update();
+        const advance = createClock(dt => this.update(dt));
+        document.addEventListener('visibilitychange', () => advance(0, false));
+        const gameLoop = (now = performance.now()) => {
+            advance(now, !document.hidden && this.gameState === 'playing' && this.levelManager.levelInitialized);
             this.render();
             requestAnimationFrame(gameLoop);
         };

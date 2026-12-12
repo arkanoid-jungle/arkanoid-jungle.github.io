@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jungle Arkanoid</title>
+  <link rel="stylesheet" href="css/mvp.css">
+  <script type="module" src="js/mvp.js"></script>
+</head>
+<body>
+  <main>
+    <section class="cover" id="welcome" aria-labelledby="title">
+      <h1 id="title">Jungle Arkanoid</h1>
+      <p id="intro">Clear the board in three lives. Catch presents for a wider paddle.</p>
+      <p id="final-score" hidden></p>
+      <button class="action" id="play" type="button" aria-describedby="title intro final-score" disabled>Play</button>
+      <noscript><p>Enable JavaScript to play.</p></noscript>
+    </section>
+    <section class="play" id="board" aria-label="Game board" hidden>
+      <header class="hud">
+        <p>Score <strong id="score">0</strong></p>
+        <p id="bricks-left"></p>
+        <p class="life-readout"><span id="lives-left"></span><span id="life-icons" class="life-icons" aria-hidden="true"></span></p>
+        <button class="action sound-toggle" id="mute" type="button" hidden>Mute</button>
+      </header>
+      <canvas class="board" id="gameCanvas" role="img" aria-label="Jungle brick-breaker playfield"></canvas>
+      <div class="controls">
+        <button class="action" id="serve" type="button">Serve</button>
+        <p>Move with the mouse or arrow keys.</p>
+      </div>
+      <p class="legend">
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path fill="currentColor" d="M6 0 12 6 6 12 0 6Z"/></svg>
+        Catch the drops from marked bricks for a wider paddle.
+      </p>
+      <div class="feedback">
+        <p role="status" id="status"></p>
+        <p class="bonus-timer" id="bonus-timer" hidden></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
